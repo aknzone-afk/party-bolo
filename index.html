@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{overscroll-behavior-y:none}     /* pulling the page down must not load it anew in the middle of something */
   body{margin:0;background:#2b1055;color:#fff;
        font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
   header{padding:14px 14px 10px;position:sticky;top:0;background:#2b1055;z-index:5;
@@ -294,7 +295,7 @@ async function openKey(){
   HEX = (m ? m[1] : stored('localStorage', 'pb_k') || stored('sessionStorage', 'pb_k')).toLowerCase();
   if(!/^[0-9a-f]{64}$/.test(HEX)) return false;
   store('localStorage', 'pb_k', HEX); store('sessionStorage', 'pb_k', HEX);
-  if(m) history.replaceState(null, '', location.pathname);       // never in a screenshot
+  if(m) history.replaceState(history.state, '', location.pathname);       // never in a screenshot
   const raw = unhex(HEX);
   KEY = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
   const h = await crypto.subtle.importKey('raw', raw, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
@@ -445,7 +446,7 @@ let WHY = '';
 function gate(why, r){
   const d = DOOR[why] || DOOR.net;
   WHY = why;
-  if(why === 'denied' && HEX) history.replaceState(null, '', location.pathname + '#k=' + HEX);      // so "Open in Safari / Chrome" takes the whole link along
+  if(why === 'denied' && HEX) history.replaceState(history.state, '', location.pathname + '#k=' + HEX);      // so "Open in Safari / Chrome" takes the whole link along
   $('g_h').textContent = d[0];
   let p = d[1];
   if(why === 'far' && r && r.m) p += ' You are about ' + (r.m < 1000 ? Math.round(r.m / 50) * 50 + ' m' : (r.m / 1000).toFixed(r.m < 10000 ? 1 : 0) + ' km') + ' away.';
@@ -466,6 +467,8 @@ function shut(why, r){
   if(why === 'far' || why === 'hours'){ PASS = ''; store('sessionStorage', 'pb_p', null); }
   closeSlip(); closeTr(); closePick(); $('me').classList.remove('on');
   $list.innerHTML = ''; $meta.textContent = '';
+  for(const e of [...Object.values(E), ...Object.values(F)]) e.value = '';
+  for(const e of [$('sname'), $('ssub'), $need, $out, $say, $plist, T.info]) e.textContent = '';
   if(document.activeElement && document.activeElement.blur && why !== 'key' && why !== 'wrong') document.activeElement.blur();
   gate(why, r);
 }
@@ -532,10 +535,11 @@ async function sync(now){
       LISTS = d.lists || BASE_LISTS; VER = r.v; fresh = true;
     }
     if(!r.b){ $('g_p').textContent = 'The PC is reading the party list\u2026'; return; }
+    if(!PASS){ const p = $('g_p').textContent; shut(WHY); $('g_p').textContent = p; return; }      // FAR or CLOSED fell while this was on its way: that door stays
     const first = !OPEN;
     OPEN = true; WHY = '';
     $gate.classList.remove('on');
-    if(first && location.hash) history.replaceState(null, '', location.pathname);
+    if(first && location.hash) history.replaceState(history.state, '', location.pathname);
     if(first || fresh){
       const again = PICK && ROWS.find(x => x.n === PICK.n);
       if(again){                                                    // the open party too; what he types and what he was just told stay
@@ -562,18 +566,26 @@ addEventListener('pageshow', e => { if(e.persisted) sync(); });
 
 // a press: sealed, sent once (the number makes a repeat harmless), then the PC's own answer
 const LOOSE = new Map();                                           // a press whose end is not known: pressed again it keeps its number, so the PC cannot do it twice
+const SENT = (() => { try{ return JSON.parse(stored('sessionStorage', 'pb_l') || '{}') || {}; }catch(e){ return {}; } })();
+for(const k in SENT) Date.now() - SENT[k].at < 600000 ? LOOSE.set(k, SENT[k]) : delete SENT[k];      // the phone loaded the page anew in the middle of one: the same holds for it
+function keepSent(same, id){ if(id) SENT[same] = {id, at: Date.now()}; else delete SENT[same]; store('sessionStorage', 'pb_l', JSON.stringify(SENT)); }
+let LIVE = 0;                                                      // presses on their way
 async function press(kind, data, ms){
-  const same = JSON.stringify([kind, data]), old = LOOSE.get(same);
+  LIVE++;
   try{
+    const same = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([kind, data])))));      // no names are kept
+    const old = LOOSE.get(same);
     let a = await once(kind, data, ms, same, old && Date.now() - old.at < 600000 ? old.id : '');
     if(a.late && old) a = await once(kind, data, ms, same, '');     // the old number came too late, nothing was done: now with a new one
+    if(!LOOSE.has(same)) keepSent(same);                            // its end is known
     return a;
   }catch(e){ return {state: 'unsure', say: 'Something went wrong on this phone. Check before you press again.'}; }
+  finally{ LIVE--; }
 }
 async function once(kind, data, ms, same, known){
   const id = known || hex(crypto.getRandomValues(new Uint8Array(16)));
   const loose = say => { LOOSE.set(same, {id, at: Date.now()}); return {state: 'unsure', say}; };
-  LOOSE.delete(same);
+  LOOSE.delete(same); keepSent(same, id);
   const z = await seal(Object.assign({id, kind, me: meGet()}, data));
   let r, tries = 3, back = 7;
   for(;;){                                                         // the relay itself may have restarted this very second:
@@ -582,8 +594,10 @@ async function once(kind, data, ms, same, known){
     await new Promise(f => setTimeout(f, r ? 2500 : 1500));
   }
   if(!r) return loose('The internet broke off. Check before you press again.');
-  if(!r.on){ shut(r.why || 'net', r); return tries < 3 ? loose('The internet broke off. Check before you press again.') : {state: 'no', say: 'Nothing was done.'}; }
-  if(!r.ok) return {state: 'no', say: 'Too many at once. Wait a minute and press again.'};
+  const no = say => tries < 3 || known ? loose('The first try may have gone through. Check before you press again.') : {state: 'no', say};
+  if(r.err === 'busy') return no('Too many at once. Wait a minute and press again.');
+  if(r.err === 'bad') return no('That text is too long.');
+  if(!r.on){ shut(r.why || 'net', r); return no('Nothing was done.'); }
   return new Promise(done => {
     let left = (ms || 75000) / 1000;                                // only seconds with the page in front of him count
     const t = setInterval(() => {
@@ -690,12 +704,14 @@ function latin(s){
 function plain(s){
   return latin(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/X/g, 'KS').replace(/PH/g, 'F').replace(/([BCDGJKST])H/g, '$1')
     .replace(/[CQ]/g, 'K').replace(/W/g, 'V').replace(/Z/g, 'J').replace(/EE|Y/g, 'I').replace(/OO/g, 'U').replace(/([A-Z])\1+/g, '$1')
-    .replace(/\bAH?[AE]?M[AE]?DA[BV]AD\b/g, 'AHMDABAD').replace(/([AEIOU])D(?=[AEIOU])/g, '$1R').trim();     // NAKODA = NAKORA, KHERWADA = KHERWARA
+    .replace(/\bAH?[AE]?M[AE]?DA[BV]AD\b/g, 'AHMDABAD').replace(/\bDILI\b/g, 'DELHI').replace(/\bL[AU]KNA?[OU]V?\b/g, 'LUKNOV')
+    .replace(/KITI\b/g, 'SITI').replace(/\bNIU\b/g, 'NEV')                          // as they are spoken: DILLI, LAKHNAU, CITY, NEW
+    .replace(/([AEIOU])D(?=[AEIOU])/g, '$1R').trim();                               // NAKODA = NAKORA, KHERWADA = KHERWARA
 }
-const EVERY = new Set(plain('SAREE SAREES SARI SARIS SADI SADEE SADIYA CENTRE CENTER CENTERS SENTER SENTAR SENTRE FABRIC FABRICS FAB FEBRIK FEBRIKS FASHION FASHIONS ' +
-  'FESHAN FAISHAN FASHAN FESHION TEXTILE TEXTILES TEX TEKSTAIL TEKSTAILS TEKSATAIL SYNTHETIC SYNTHETICS SINTHETIK SINTHETIKS CREATION CREATIONS KRIESHAN KRIYESHAN COLLECTION ' +
+const EVERY = new Set(plain('SAREE SAREES SAREEZ SARI SARIS SADI SADIZ SADEE SADIYA CENTRE CENTER CENTERS SENTER SENTAR SENTRE FABRIC FABRICS FAB FEBRIK FEBRIKS FASHION FASHIONS ' +
+  'FESHAN FAISHAN FASHAN FESHION TEXTILE TEXTILES TEX TEKSTAIL TEKSTAILS TEKSATAIL TEKSATAILS SYNTHETIC SYNTHETICS SINTHETIK SINTHETIKS CREATION CREATIONS KRIESHAN KRIYESHAN COLLECTION ' +
   'COLLECTIONS KALEKSHAN KOLEKSHAN EMPORIUM EMPORIYAM STORE STORES STOR HOUSE HAUS HAUSH TRADERS TRADER TREDARS TREDERS TRADING TREDING AGENCY AGENCIES EJENSI EJANSI ' +
-  'COMPANY CO KAMPANI KAMPNI CLOTH KLOTH SHOWROOM SHOROOM SHORUM AND END THE PVT LTD LLP PRAIVET PRIVATE PRIVET LIMITED').split(' '));
+  'COMPANY CO KAMPANI KAMPNI CLOTH CLOTHS CLOTHES KLOTH SHOWROOM SHOROOM SHORUM AND END THE PVT LTD LLP PRAIVET PRIVATE PRIVET LIMITED').split(' '));
 const split = s => s.split(' ').filter(Boolean), bones = w => w.replace(/[AEIOU]/g, '').replace(/D/g, 'R');      // BEWAR = BEAWER
 const EVERYBONE = new Set([...EVERY].map(bones).filter(x => x.length > 3 && !/^(KRSN|PRVT|SVRM)$/.test(x)));   // TEXITLE = TEXTILE, but KRISHNA, PARVATI are names
 function core(s){
@@ -720,16 +736,19 @@ function like(a, list){                                            // how well o
   return best;
 }
 let TOWNS = new Set(), TOWNS_OF = null;
+const bareTown = c => plain((c || '').replace(/[\[({].*/, '')), oneWord = c => bareTown(c).replace(/ /g, '');      // AMBALA CITY (HARYANA) = AMBALACITY
 const shop = x => x.length > 4 && [...EVERY].some(y => y.length > 4 && (x.length > 5 || x[0] === y[0]) && oneOff(x, y));    // COLECTION, FASIHON: a shop word with a slip in it; NARESH is a name
 function sound(r){                                                 // how a party sounds; worked out once
   if(r._r) return r._r;
-  const n = core(r.n).map(word);
-  return r._r = {n, two: n.slice(1).map((x, i) => word(n[i].x + x.x)), all: split(plain(r.n)).map(word), size: n.reduce((a, x) => a + x.x.length, 0),
-                 same: n.map(x => x.x).join(''), city: split(plain(r.c)).map(word)};
+  const n = core(r.n).map(word), bare = core(r.n.replace(/[\[({][^\])}]*[\])}]?/g, ' ')).map(word), own = bare.some(x => !EVERY.has(x.x)) ? bare : n;      // [ MANSA ](PMX) behind a name: nobody types it
+  return r._r = {n, own, two: n.slice(1).map((x, i) => word(n[i].x + x.x)), all: split(plain(r.n)).map(word), size: own.reduce((a, x) => a + x.x.length, 0),
+                 same: own.map(x => x.x).join(''), state: split(plain(r.s) + ' ' + plain(r.s).replace(/ /g, '')).map(word), city: split(plain(r.c)).map(word),
+                 town: / /.test(bareTown(r.c)) ? [word(oneWord(r.c))] : []};
 }
 function near(q){                                                  // nothing by that spelling: who sounds like it?
-  if(TOWNS_OF !== LISTS.ds){ TOWNS_OF = LISTS.ds; TOWNS = new Set((LISTS.ds || []).map(plain)); }
-  const all = split(plain(q)), every = all.map(word), most = core(q), best = new Map(), slip = new Set(most.filter(shop));
+  if(TOWNS_OF !== LISTS.ds){ TOWNS_OF = LISTS.ds; TOWNS = new Set((LISTS.ds || []).flatMap(c => [plain(c), bareTown(c), oneWord(c)])); }
+  const all = split(plain(q)), every = all.map(word), most = core(q), best = new Map();
+  const slip = new Set(most.filter(shop).concat(split(q.toUpperCase().replace(/[^A-Z]+/g, ' ')).filter(x => oneOff(x, 'SAREE') || oneOff(x, 'SAREES')).map(plain)));      // SARRE, SRAEE
   for(const r of ROWS) if(slip.size) for(const x of sound(r).all) slip.delete(x.x);          // somebody is really called that
   const own = most.filter(x => !slip.has(x));
   for(const words of !own.length ? [most] : own.every(x => TOWNS.has(x)) ? [own, all] : [own]) nearBy(words.map(word), every, best);     // KOTA SAREE KOTA: a name can be a town
@@ -743,8 +762,11 @@ function nearBy(w, every, best){
     const p = sound(r), mine = [];
     let here = 0, away = 0, hit = 0, size = 0;
     w.forEach((x, i) => {
-      const a = Math.max(like(x, p.n), like(x, p.two.filter(y => Math.abs(y.x.length - x.x.length) < 3))), c = like(x, p.city);
-      if(c >= 0.7 && c >= a && (x.x.length > 2 || c === 1) && (i || town.has(i))) here = 1;          // KA of NEEM KA THANA too
+      const size3 = y => Math.abs(y.x.length - x.x.length) < 3, a = Math.max(like(x, p.n), like(x, p.two.filter(size3))), c = Math.max(like(x, p.city), like(x, p.town.filter(size3)));
+      const again = () => a >= 0.8 && w.some((y, j) => j > i && (y.x === x.x || (w[j + 1] && y.x + w[j + 1].x === x.x) || (!i && Math.max(like(y, p.city), like(y, p.town)) >= 0.8)));     // NOKHA SAREE HOUSE, NOKHA MANDI: the first one is the name
+      if(c >= 0.7 && c >= a && (x.x.length > 2 || p.city.some(y => y.x === x.x)) && (i || town.has(i)) && !again()) here = 1;          // KA of NEEM KA THANA too, but not every B of Q B FASHION, BHILWARA
+      else if(i && x.x.length > 3 && a < 0.8 && p.state.some(y => y.x === x.x ||                      // their state: no part of the name (but RAJASTHANI is one)
+        (x.x.length > 5 && (y.b === x.b || oneOff(x.x, y.x)) && y.x.slice(-1) === x.x.slice(-1)))) return;
       else if(town.has(i) && a < 0.7) away = 1;
       else{ hit += a * x.x.length; size += x.x.length; mine.push(x); }
     });
@@ -752,23 +774,26 @@ function nearBy(w, every, best){
     const plus = (here ? 0.08 : 0) - (away ? 0.2 : 0);
     if(0.65 * hit / size + 0.35 + plus < 0.72) continue;
     const two = mine.slice(1).map((x, i) => word(mine[i].x + x.x));
-    const back = p.n.reduce((a, x) => a + x.x.length * Math.max(like(x, mine), like(x, two)), 0) / p.size;      // is the rest of their name typed too?
+    const back = p.own.reduce((a, x) => a + x.x.length * Math.max(like(x, mine), like(x, two)), 0) / p.size;      // is the rest of their name typed too?
     const s = 0.65 * hit / size + 0.35 * back + plus;
     if(s >= 0.72) best.set(r, Math.max(best.get(r) || 0, s + 0.06 * every.reduce((a, x) => a + like(x, p.all), 0) / every.length));
   }
 }
+const firstNo = s => tenDigit((/^\D*((?:(?:\+|00)?91[ -]*|0)?[6-9](?:[ -]?\d){9})\D+\d/.exec(s) || [0, s])[1]);      // of two numbers the first
 function search(raw){
-  const q = latin(up(raw));
+  const q = latin(up(raw)).replace(/^M ?\/ ?S[. ]+(?=\S)/i, '');                                      // M/S in front is no part of the name
   if(q.length < 2) return null;
-  const letters = /[A-Za-z]/.test(q), full = letters && q.match(/(?:\+?91[ -]*|\b0)?[6-9](?:[ -]?\d){9}\b/), digits = tenDigit(full ? full[0] : q);
+  const letters = /[A-Za-z]/.test(q), full = letters && q.match(/(?:\+?91[ -]*|\b0)?[6-9](?:[ -]?\d){9}\b/), digits = full ? tenDigit(full[0]) : firstNo(q);
   if(full || (!letters && digits.length >= 3)){
-    const has = d => ROWS.filter(r => r.m.some(n => n.indexOf(d) >= 0)), short = digits.replace(/^(0+|91)/, '');
+    const both = q.replace(/\D/g, ''), short = digits.replace(/^(0+|91)/, '');                       // two numbers at once, as they stand in Tally
+    const has = d => ROWS.filter(r => r.m.some(n => n.indexOf(d) >= 0 || (both.length > 19 && both.indexOf(n) >= 0)));
     let needle = digits, hits = has(digits);
     if(!hits.length && digits.length < 10 && short !== digits && short.length > 2) hits = has(needle = short);      // 0 98... and 91 98..., half typed
     if(!hits.length) hits = ROWS.filter(r => !r.m.length && (r.lm || '').replace(/\D/g, '').indexOf(digits) >= 0);  // a foreign number, a landline
     if(!letters || hits.length) return {mode: 'mobile', needle, hits, near: []};
   }
-  const name = full ? up(q.replace(full[0], ' ').replace(/\b(MOB(ILE)?|PHONE|CONTACT|NUMBER|NO|CITY)\b/gi, ' ')) : q;
+  const bare = letters ? q.replace(/\+?\d[\d -]{4,}\d/g, ' ') : q;                                    // a visiting card: name, town, numbers, PIN
+  const name = bare === q ? q : up(bare.replace(/\b(MOB(ILE)?|PHONE|CONTACT|NUMBER|NO|CITY)\b/gi, ' '));
   const k = keyFor(name), w = name.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean), starts = [], inside = [], words = [], bycity = [];
   if(!k) return null;
   for(const r of ROWS){
@@ -777,18 +802,24 @@ function search(raw){
     else if(p > 0) inside.push(r);
     else if((r._t || (r._t = keyFor(r.c) || '-')).indexOf(k) === 0) bycity.push(r);
     else if(w.length > 1){                                          // the name and the city typed together, in any order
-      const own = r._o || (r._o = (r.n + ' ' + r.c + ' ' + r.s).toUpperCase().split(/[^A-Z0-9]+/));
-      if(w.every(x => x.length < 3 ? own.includes(x) : r._k.indexOf(x) >= 0 || own.some(y => y.indexOf(x) === 0))) words.push(r);
+      const own = r._o || (r._o = (r.n + ' ' + r.c).toUpperCase().split(/[^A-Z0-9]+/)), st = r._s || (r._s = (r.s || '').toUpperCase().split(/[^A-Z]+/));
+      const state = (x, i) => st.some(y => y === x || (i > 1 && !w[i + 1] && y.indexOf(x) === 0));      // whole, or begun as the last word: RAJ alone is a name, not RAJASTHAN
+      if(w.every((x, i) => x.length < 3 ? own.includes(x) || own[0] + own[1] === x                                                       // KK = K K
+                                        : r._k.indexOf(x) >= 0 || own.some(y => y.indexOf(x) === 0) || r._t.indexOf(x) === 0 || state(x, i))) words.push(r);
     }
   }
   const whole = starts.length + inside.length + bycity.length, hits = starts.concat(inside, words, bycity), p = plain(name);
   if(!hits.length && p.length > 3) for(const r of ROWS) if(plain(r.c).indexOf(p) === 0) hits.push(r);                    // a city by its sound: UDEYPUR
-  return {mode: 'name', needle: whole ? name : w.filter(x => x.length > 2), hits,
-          near: hits.length > 3 ? [] : near(name).filter(r => !hits.includes(r)).slice(0, hits.length ? 4 : 8)};
+  const some = hits.length > 3 ? [] : near(name).filter(r => !hits.includes(r)).slice(0, hits.length ? 4 : 8);
+  if(!hits.length && !some.length && p.length > 4 && bones(p).length > 2){      // only a city, with a slip in it: AJMEER, JABLPUR
+    const t = word(p.replace(/ /g, '')), towns = new Set((LISTS.ds || []).filter(c => oneWord(c)[0] === p[0] && like(t, [word(oneWord(c))]) >= 0.8));
+    some.push(...ROWS.filter(r => towns.has(r.c)).slice(0, 8));
+  }
+  return {mode: 'name', needle: whole ? name : w.filter(x => x.length > 2), hits, near: some};
 }
 // whatever is typed above becomes the new customer, word for word; a number alone still needs a name
 function typedNew(){
-  const q = up($q.value).toUpperCase(), l = latin(q), no = tenDigit(l);
+  const q = up($q.value).toUpperCase(), l = latin(q), no = firstNo(l);
   if((l.match(/[A-Z]/g) || []).length > 2) return {name: q, mob: ''};
   return /^[6-9]\d{9}$/.test(no) ? {name: '', mob: no} : null;
 }
@@ -852,7 +883,7 @@ $q.addEventListener('focus', () => { if($q.value) $q.select(); });
 const F = {name: $('f_name'), haste: $('f_haste'), by: $('f_by')};
 const $hastebox = $('hastebox'), $htog = $('htog'), $etog = $('etog'), $need = $('need'), $say = $('ssay');
 const GOING = new Set();                                           // parties whose SEND is still on its way
-let PICK = null, NEW = null, BUSY = false, ASKED = 0, SLIP = 0;    // a party of Tally, or a first visit {name, mob}; SLIP counts the openings
+let PICK = null, NEW = null, BUSY = false, ASKED = 0, SLIP = 0, SHOWN = 0;      // a party of Tally, or a first visit {name, mob}; SLIP counts the openings, SHOWN = when
 
 function slipHead(){
   $('sname').innerHTML = esc(PICK.n);
@@ -887,7 +918,7 @@ function openNew(n){                                                // the next 
 function show(haste){
   closeEdit(); closeTr();
   $need.classList.remove('on');
-  F.haste.value = ''; F.by.value = ''; ASKED = 0; SLIP++;
+  F.haste.value = ''; F.by.value = ''; ASKED = 0; SLIP++; SHOWN = Date.now();
   BUSY = false; $('e_back').disabled = false; $('e_save').classList.remove('wait');        // the last party may still be on its way: this one is free
   setHaste(haste);
   $slip.classList.add('on'); $slip.scrollTop = 0;
@@ -961,10 +992,10 @@ $('copy').onclick = async () => {
 
 // SEND: straight into the DAILY CUSTOMER group, no Telegram screen in between
 $('send').onclick = async function go(){
-  if(BUSY || !slipText()) return;
+  if(BUSY || !slipText() || Math.abs(Date.now() - SHOWN) < 500) return;      // a party tapped twice: SEND came up under his finger
   const mine = SLIP, typed = $q.value;
-  if(!meGet()) return meShow(() => { if(mine === SLIP) go(); });
-  if(NEW && !up(F.by.value) && ASKED && Date.now() - ASKED < 800) return;                   // the second half of a double tap is no answer
+  if(!meGet()) return meShow(() => { if(mine === SLIP && !EDITING()) go(); });
+  if(NEW && !up(F.by.value) && ASKED && Math.abs(Date.now() - ASKED) < 800) return;                   // the second half of a double tap is no answer
   if(NEW && !up(F.by.value) && !ASKED){
     ASKED = Date.now(); F.by.focus();
     return say($say, 'ask', 'BY \u2014 who is showing? Write the name, or press SEND again to send it without.');
@@ -1048,7 +1079,7 @@ $('e_save').onclick = async function go(){
   const slip = SLIP;
   if(!meGet()) return meShow(() => { if(slip === SLIP) go(); });
   if(!SURE){ SURE = Date.now(); build(); $slip.scrollTop = $slip.scrollHeight; return; }
-  if(Date.now() - SURE < 800) return;                               // a double tap is not a yes
+  if(Math.abs(Date.now() - SURE) < 800) return;                     // a double tap is not a yes
   const was = {}, want = {}, mine = PICK;
   for(const k of ch){ was[k] = before(k); want[k] = value(k); }
   BUSY = true; build();
@@ -1126,11 +1157,11 @@ function gstOk(g){                                                  // the last 
 function openTr(){
   closeSlip();
   if(!CAN.transport) return toast('NEW TRANSPORT is stopped until one ledger is checked in Tally.', 1);
-  TRS++; T.gst.value = T.name.value = ''; trReset(); $tr.classList.add('on');
+  closeTr(); T.gst.value = T.name.value = ''; trReset(); $tr.classList.add('on');      // the last one may still be on its way: this one is free
   T.gst.focus();
 }
 function closeTr(){ $tr.classList.remove('on'); trFor = ''; trBusy = false; TRS++; }
-function trReset(){ trFor = ''; T.gst.readOnly = T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); $('t_no').classList.remove('on'); $('t_box').style.display = 'none'; T.name.value = ''; T.info.textContent = ''; T.go.disabled = true; T.go.textContent = 'CREATE TRANSPORT'; say(T.say, '', ''); }
+function trReset(){ trFor = ''; T.got = false; T.gst.readOnly = T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); $('t_no').classList.remove('on'); $('t_box').style.display = 'none'; T.name.value = ''; T.info.textContent = ''; T.go.disabled = true; T.go.textContent = 'CREATE TRANSPORT'; say(T.say, '', ''); }
 $('tclose').onclick = closeTr;
 function trLike(){                                                  // no number to compare: show the names that are there
   const k = keyFor(T.name.value), all = LISTS.tr || [], same = k.length < 3 ? [] : all.filter(v => keyFor(v).indexOf(k) >= 0);
@@ -1157,7 +1188,8 @@ T.gst.addEventListener('input', async () => {
   trFor = g;
   T.info.textContent = 'Getting the name from GST\u2026';
   const a = await press('gst', {gstin: g}, 60000);
-  if(trFor !== g || !$tr.classList.contains('on')) return;          // he typed on meanwhile
+  if(trFor !== g || !$tr.classList.contains('on') || (T.got && (up(T.name.value) || !a.name))) return;      // he typed on meanwhile, or this number has its answer already
+  T.got = true; say(T.say, '', '');
   T.info.textContent = '';
   if(a.state !== 'ok'){ trFor = ''; T.go.textContent = 'TRY AGAIN'; T.go.disabled = false; return say(T.say, 'no', esc(a.state === 'unsure' ? 'No answer. Press TRY AGAIN.' : a.say)); }
   if(a.have) return say(T.say, 'ok', '<b>Already in Tally</b>' + esc(a.have));
@@ -1198,25 +1230,26 @@ if(VIEW){ VIEW.addEventListener('resize', lift); VIEW.addEventListener('scroll',
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });    // "done" puts it away
 
 // ---------------------------------------------------------------- the phone's own Back closes what lies on top, not the link
-let step = false;
+// One step for everything that lies open, made inside the tap that opened it: at a step made without a tap Chrome leaves the page.
+let steps = history.state || 0;
 const sheet = () => [$pick, $me, $tr, $slip].find(x => x.classList.contains('on'));
-function hold(){ if(!step && sheet()){ step = true; history.pushState(1, ''); } }
-addEventListener('click', hold);                                   // every sheet is opened by a tap
+const deep = () => [$pick, $me, $tr, $slip, $editbox].filter(x => x.classList.contains('on')).length + (EDITING() && SURE ? 1 : 0);
+addEventListener('click', () => { while(steps < deep()) history.pushState(++steps, ''); });
 addEventListener('popstate', () => {
-  step = false;
-  if($gate.classList.contains('on')) return;                        // behind the closed door nothing is thrown away
+  const was = steps; steps = history.state || 0;
+  if(steps >= was || $gate.classList.contains('on')) return;        // Forward; and behind the closed door nothing is thrown away
   const t = sheet();
   if(t === $pick) closePick();
   else if(t === $me) $('mclose').onclick();
   else if(t === $tr) closeTr();
   else if(t && EDITING() && !BUSY) $('e_back').onclick();
   else if(t) closeSlip();
-  hold();
+  else if(steps) history.go(-steps);                                // left over from what was closed by hand: the next Back leaves
 });
 
 // ---------------------------------------------------------------- a newer page
 async function newest(){                                           // a phone that keeps the page open for days takes the new one by itself
-  const idle = () => (!$q.value || Date.now() - typedAt > 600000) && !sheet() && !WAITING.size;
+  const idle = () => (!$q.value || Date.now() - typedAt > 600000) && !sheet() && !LIVE && !BAD.length && !GOOD;
   if(!idle()) return;
   try{
     const r = await fetch(location.pathname, {method: 'HEAD', cache: 'no-cache'}), d = Date.parse(r.headers.get('last-modified'));
