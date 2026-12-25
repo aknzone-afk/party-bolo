@@ -701,17 +701,18 @@ function latin(s){
   });
 }
 // One spelling for one sound: SHRI = SHREE, LAXMI = LAKSHMI, JAY = JAI. Then words that every second shop has are left out.
-function plain(s){
+function spoken(s){
   return latin(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/X/g, 'KS').replace(/PH/g, 'F').replace(/([BCDGJKST])H/g, '$1')
     .replace(/[CQ]/g, 'K').replace(/W/g, 'V').replace(/Z/g, 'J').replace(/EE|Y/g, 'I').replace(/OO/g, 'U').replace(/([A-Z])\1+/g, '$1')
     .replace(/\bAH?[AE]?M[AE]?DA[BV]AD\b/g, 'AHMDABAD').replace(/\bDILI\b/g, 'DELHI').replace(/\bL[AU]KNA?[OU]V?\b/g, 'LUKNOV')
-    .replace(/KITI\b/g, 'SITI').replace(/\bNIU\b/g, 'NEV')                          // as they are spoken: DILLI, LAKHNAU, CITY, NEW
-    .replace(/([AEIOU])D(?=[AEIOU])/g, '$1R').trim();                               // NAKODA = NAKORA, KHERWADA = KHERWARA
+    .replace(/KITI\b/g, 'SITI').replace(/\bNIU\b/g, 'NEV').trim();                  // as they are spoken: DILLI, LAKHNAU, CITY, NEW
 }
+function plain(s){ return spoken(s).replace(/([AEIOU])D(?=[AEIOU])/g, '$1R'); }     // NAKODA = NAKORA, KHERWADA = KHERWARA
 const EVERY = new Set(plain('SAREE SAREES SAREEZ SARI SARIS SADI SADIZ SADEE SADIYA CENTRE CENTER CENTERS SENTER SENTAR SENTRE FABRIC FABRICS FAB FEBRIK FEBRIKS FASHION FASHIONS ' +
   'FESHAN FAISHAN FASHAN FESHION TEXTILE TEXTILES TEX TEKSTAIL TEKSTAILS TEKSATAIL TEKSATAILS SYNTHETIC SYNTHETICS SINTHETIK SINTHETIKS CREATION CREATIONS KRIESHAN KRIYESHAN COLLECTION ' +
   'COLLECTIONS KALEKSHAN KOLEKSHAN EMPORIUM EMPORIYAM STORE STORES STOR HOUSE HAUS HAUSH TRADERS TRADER TREDARS TREDERS TRADING TREDING AGENCY AGENCIES EJENSI EJANSI ' +
   'COMPANY CO KAMPANI KAMPNI CLOTH CLOTHS CLOTHES KLOTH SHOWROOM SHOROOM SHORUM AND END THE PVT LTD LLP PRAIVET PRIVATE PRIVET LIMITED').split(' '));
+const USUAL = new Set([...EVERY, ...plain('NEW SHREE JAI OM').split(' ')]);         // no name by themselves
 const split = s => s.split(' ').filter(Boolean), bones = w => w.replace(/[AEIOU]/g, '').replace(/D/g, 'R');      // BEWAR = BEAWER
 const EVERYBONE = new Set([...EVERY].map(bones).filter(x => x.length > 3 && !/^(KRSN|PRVT|SVRM)$/.test(x)));   // TEXITLE = TEXTILE, but KRISHNA, PARVATI are names
 function core(s){
@@ -735,6 +736,42 @@ function like(a, list){                                            // how well o
   }
   return best;
 }
+const CAR = {MAHARASHTRA: 'MH', GUJARAT: 'GJ', RAJASTHAN: 'RJ', CHHATTISGARH: 'CG', HARYANA: 'HR', PUNJAB: 'PB', KARNATAKA: 'KA', KERALA: 'KL', TELANGANA: 'TS', BIHAR: 'BR',
+  JHARKHAND: 'JH', ODISHA: 'OD', ASSAM: 'AS', DELHI: 'DL', UTTARAKHAND: 'UK', TRIPURA: 'TR', GOA: 'GA', MANIPUR: 'MN', SIKKIM: 'SK'};      // as on a number plate; two words give theirs: MP, UP, WB
+const SAID = {MADHYA: 'MADHAYA EMPI', UTTAR: 'UTTER YUPI', PRADESH: 'PARDESH PARADESH PRADISH PRADASH', ANDHRA: 'ANDHARA', WEST: 'PASHCHIM', BENGAL: 'BANGAL BENGOL BANGOL', ODISHA: 'ORISSA URISA',
+  PUNJAB: 'PANJAB', KERALA: 'KERLA KERELA', BIHAR: 'BEHAR', DELHI: 'DEHLI DILHI NEWDELHI NAIDILLI NAVIDILHI', CHHATTISGARH: 'CHHATTISGADH SIJI', UTTARAKHAND: 'UTTARANCHAL', TAMIL: 'TAMILNAD'}, STATES = new Map();
+function stateWords(s){                                            // how a state of Tally is written and said
+  if(!STATES.has(s)){
+    const w = split((s || '').toUpperCase().replace(/[^A-Z]+/g, ' ')), all = w.length > 1 ? w.concat(w.join('')) : w;
+    STATES.set(s, {all, half: w.length === 2 ? w : [], say: all.concat(w.flatMap(x => split(SAID[x] || ''))).map(spoken), two: w.length > 1 ? w.map(x => x[0]).join('') : CAR[w[0]]});
+  }
+  return STATES.get(s);
+}
+// Which typed words are a party's state? 2 = the state, as it is written or said (RAJASTAN, PANJAB, MAHARASHTR), 1 = as the last word its beginning or its two letters (RAJ, MP, U.P.), 0 = no.
+// Only a long one may have a slip in it: MADINA, CHANDRA, PRAVESH are names, though one letter off MADHYA, ANDHRA, PRADESH. The last letter must agree: so is RAJASTHANI.
+// wide: a slip in a short one too (BIAHAR, BENAGL) - only for the second look, when nobody sounds like it.
+function statesOf(q, wide){
+  const w = split(q.toUpperCase().replace(/[^A-Z0-9]+/g, ' ')), pair = w.slice(1).map((x, i) => w[i] + x), say = w.map(spoken), say2 = pair.map(spoken), end = w.length - 1, known = new Map();
+  const slip = (p, y) => (wide || (y.length > 6 && p[0] === y[0])) && p.length > 5 && p.slice(-1) === y.slice(-1) && (bones(p) === bones(y) || oneOff(p, y));
+  const level = (t, x, p, last) => t.all.includes(x) || (x.length > 4 && t.all.includes(x + 'A')) || t.say.some(y => (p.length > 3 && p === y) || slip(p, y)) ? 2
+    : last && (x === t.two || (x.length > 2 && (t.all.some(y => y.indexOf(x) === 0) || (p.length > 5 && t.say.some((y, i) => i < t.all.length && y.indexOf(p) === 0))))) ? 1 : 0;
+  return s => {
+    if(!known.has(s)){
+      const t = stateWords(s), at = w.map((x, i) => level(t, x, say[i], i === end));
+      pair.forEach((x, i) => {                                     // one word in two: RAJ ASTHAN, NEW DELHI, YU PI; and M P at the end
+        const l = w[i].length > 1 && w[i + 1].length > 1 && (x.length > 7 || /^(YU|EM)PI$/.test(x)) && t.say.includes(say2[i]) ? 2 : i + 1 === end && x === t.two ? 1 : 0;
+        for(const j of [i, i + 1]) at[j] = Math.max(at[j], l);
+      });
+      const sure = at.map(l => l > 1);
+      t.half.forEach((y, k) => w.forEach((x, i) => {               // beside one half of a state of two words the other: M. PRADESH, MADHA PRADESH, TAMIL NAIDU
+        const p = say[i], h = spoken(y);
+        if(sure[k ? i - 1 : i + 1] && (x === y[0] || (p.length > 3 && p[0] === h[0] && (bones(p) === bones(h) || oneOff(p, h))))) at[i] = 2;
+      }));
+      known.set(s, {at, is: new Set(w.filter((x, i) => at[i] > 1).map(plain))});
+    }
+    return known.get(s);
+  };
+}
 let TOWNS = new Set(), TOWNS_OF = null;
 const bareTown = c => plain((c || '').replace(/[\[({].*/, '')), oneWord = c => bareTown(c).replace(/ /g, '');      // AMBALA CITY (HARYANA) = AMBALACITY
 const shop = x => x.length > 4 && [...EVERY].some(y => y.length > 4 && (x.length > 5 || x[0] === y[0]) && oneOff(x, y));    // COLECTION, FASIHON: a shop word with a slip in it; NARESH is a name
@@ -742,7 +779,7 @@ function sound(r){                                                 // how a part
   if(r._r) return r._r;
   const n = core(r.n).map(word), bare = core(r.n.replace(/[\[({][^\])}]*[\])}]?/g, ' ')).map(word), own = bare.some(x => !EVERY.has(x.x)) ? bare : n;      // [ MANSA ](PMX) behind a name: nobody types it
   return r._r = {n, own, two: n.slice(1).map((x, i) => word(n[i].x + x.x)), all: split(plain(r.n)).map(word), size: own.reduce((a, x) => a + x.x.length, 0),
-                 same: own.map(x => x.x).join(''), state: split(plain(r.s) + ' ' + plain(r.s).replace(/ /g, '')).map(word), city: split(plain(r.c)).map(word),
+                 same: own.map(x => x.x).join(''), city: split(plain(r.c)).map(word),
                  town: / /.test(bareTown(r.c)) ? [word(oneWord(r.c))] : []};
 }
 function near(q){                                                  // nothing by that spelling: who sounds like it?
@@ -751,22 +788,30 @@ function near(q){                                                  // nothing by
   const slip = new Set(most.filter(shop).concat(split(q.toUpperCase().replace(/[^A-Z]+/g, ' ')).filter(x => oneOff(x, 'SAREE') || oneOff(x, 'SAREES')).map(plain)));      // SARRE, SRAEE
   for(const r of ROWS) if(slip.size) for(const x of sound(r).all) slip.delete(x.x);          // somebody is really called that
   const own = most.filter(x => !slip.has(x));
-  for(const words of !own.length ? [most] : own.every(x => TOWNS.has(x)) ? [own, all] : [own]) nearBy(words.map(word), every, best);     // KOTA SAREE KOTA: a name can be a town
+  const tail = all.length > 1 && all[all.length - 1].length < 2 ? 2 : 1;                     // RAJ, MP or U P at the end: a name, or their state
+  const look = theirs => {
+    for(const words of !own.length ? [most] : own.every(x => TOWNS.has(x)) ? [own, all] : [own]) nearBy(words.map(word), every, best, theirs);     // KOTA SAREE KOTA: a name can be a town
+    if(own.length > tail && own.slice(-tail).join() === all.slice(-tail).join()) nearBy(own.slice(0, -tail).map(word), every, best, theirs, true);
+  };
+  const theirs = statesOf(q), wide = statesOf(q, true);
+  look(theirs);
+  if(!best.size && [...STATES.keys()].some(s => wide(s).is.size > theirs(s).is.size)) look(wide);
   const out = [...best].sort((x, y) => y[1] - x[1]);
   return out.filter(x => x[1] > out[0][1] - 0.2).slice(0, 8).map(x => x[0]);
 }
-function nearBy(w, every, best){
+function nearBy(w, every, best, theirs, cut){
   const town = new Set();
   w.forEach((x, i) => { if(TOWNS.has(x.x)) town.add(i); if(w[i + 1] && TOWNS.has(x.x + ' ' + w[i + 1].x)) town.add(i).add(i + 1); });
   for(const r of ROWS){
+    const state = theirs(r.s);
+    if(cut && state.at[state.at.length - 1] !== 1) continue;
     const p = sound(r), mine = [];
     let here = 0, away = 0, hit = 0, size = 0;
     w.forEach((x, i) => {
       const size3 = y => Math.abs(y.x.length - x.x.length) < 3, a = Math.max(like(x, p.n), like(x, p.two.filter(size3))), c = Math.max(like(x, p.city), like(x, p.town.filter(size3)));
       const again = () => a >= 0.8 && w.some((y, j) => j > i && (y.x === x.x || (w[j + 1] && y.x + w[j + 1].x === x.x) || (!i && Math.max(like(y, p.city), like(y, p.town)) >= 0.8)));     // NOKHA SAREE HOUSE, NOKHA MANDI: the first one is the name
       if(c >= 0.7 && c >= a && (x.x.length > 2 || p.city.some(y => y.x === x.x)) && (i || town.has(i)) && !again()) here = 1;          // KA of NEEM KA THANA too, but not every B of Q B FASHION, BHILWARA
-      else if(i && x.x.length > 3 && a < 0.8 && p.state.some(y => y.x === x.x ||                      // their state: no part of the name (but RAJASTHANI is one)
-        (x.x.length > 5 && (y.b === x.b || oneOff(x.x, y.x)) && y.x.slice(-1) === x.x.slice(-1)))) return;
+      else if(i && a < 0.8 && state.is.has(x.x)) return;             // their state: no part of the name
       else if(town.has(i) && a < 0.7) away = 1;
       else{ hit += a * x.x.length; size += x.x.length; mine.push(x); }
     });
@@ -779,7 +824,12 @@ function nearBy(w, every, best){
     if(s >= 0.72) best.set(r, Math.max(best.get(r) || 0, s + 0.06 * every.reduce((a, x) => a + like(x, p.all), 0) / every.length));
   }
 }
-const firstNo = s => tenDigit((/^\D*((?:(?:\+|00)?91[ -]*|0)?[6-9](?:[ -]?\d){9})\D+\d/.exec(s) || [0, s])[1]);      // of two numbers the first
+function firstNo(s){                                               // of two numbers the first; +91 98 28 27 15 43 is one
+  const f = /^\D*((?:(?:\+|00?)?91[ )-]*|0[ -]*)?[6-9]\d{4}[ -]?\d{5})(?!\d)/.exec(s);                     // written as numbers are written: 91876 54320, whatever comes behind
+  if(f) return tenDigit(f[1]);
+  const one = !/\d\D*[,\/&;]\D*\d|(^|\D)[6-9]\d{9}(?!\d)/.test(s) && s.replace(/\D/g, '').replace(/^0*(91(?=0*[6-9]))?0*/, '').length < 11;      // 91234 56789 begins with 91 itself
+  return tenDigit(!one && (/(?:^|\D)((?:(?:\+|00?)?91[ -]*)?(?:0[ -]*)?[6-9](?:[ -]?\d){9})(?=\D+\d|\D*$)/.exec(s) || [])[1] || s);
+}
 function search(raw){
   const q = latin(up(raw)).replace(/^M ?\/ ?S[. ]+(?=\S)/i, '');                                      // M/S in front is no part of the name
   if(q.length < 2) return null;
@@ -794,23 +844,38 @@ function search(raw){
   }
   const bare = letters ? q.replace(/\+?\d[\d -]{4,}\d/g, ' ') : q;                                    // a visiting card: name, town, numbers, PIN
   const name = bare === q ? q : up(bare.replace(/\b(MOB(ILE)?|PHONE|CONTACT|NUMBER|NO|CITY)\b/gi, ' '));
-  const k = keyFor(name), w = name.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean), starts = [], inside = [], words = [], bycity = [];
+  const k = keyFor(name), w = name.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean), starts = [], inside = [], words = [], bystate = [], perhaps = [], bycity = [];
   if(!k) return null;
+  const theirs = statesOf(name), usual = w.map(x => USUAL.has(plain(x)));
   for(const r of ROWS){
     const p = (r._k || (r._k = keyFor(r.n))).indexOf(k);
     if(p === 0) starts.push(r);
     else if(p > 0) inside.push(r);
     else if((r._t || (r._t = keyFor(r.c) || '-')).indexOf(k) === 0) bycity.push(r);
     else if(w.length > 1){                                          // the name and the city typed together, in any order
-      const own = r._o || (r._o = (r.n + ' ' + r.c).toUpperCase().split(/[^A-Z0-9]+/)), st = r._s || (r._s = (r.s || '').toUpperCase().split(/[^A-Z]+/));
-      const state = (x, i) => st.some(y => y === x || (i > 1 && !w[i + 1] && y.indexOf(x) === 0));      // whole, or begun as the last word: RAJ alone is a name, not RAJASTHAN
-      if(w.every((x, i) => x.length < 3 ? own.includes(x) || own[0] + own[1] === x                                                       // KK = K K
-                                        : r._k.indexOf(x) >= 0 || own.some(y => y.indexOf(x) === 0) || r._t.indexOf(x) === 0 || state(x, i))) words.push(r);
+      const own = r._o || (r._o = (r.n + ' ' + r.c).toUpperCase().split(/[^A-Z0-9]+/)), state = theirs(r.s).at;
+      let by = -1;                                                  // the first word that only their state explains
+      if(!w.every((x, i) => {
+        if(x.length < 3 ? own.includes(x) || own[0] + own[1] === x                                  // KK = K K
+                        : r._k.indexOf(x) >= 0 || own.some(y => y.indexOf(x) === 0) || r._t.indexOf(x) === 0) return true;
+        if(!state[i] || (state[i] < 2 && i < 2 && r._t !== w[0] && (usual[0] || !(r.c || '').toUpperCase().split(/[^A-Z0-9]+/).includes(w[0])))) return false;      // KOTA RAJ is their state, JAI RAJ a name and no JAIPUR
+        if(by < 0) by = i;
+        return true;
+      })) continue;
+      if(by < 0){ words.push(r); continue; }
+      const rest = w.filter((y, j) => !state[j]), behind = w.every((y, j) => j <= by || state[j] || r._t.indexOf(y) >= 0);
+      if(!rest.length || r._k === rest.join('') || w.some((y, j) => !state[j] && !usual[j] && (behind || r._t.indexOf(y) < 0))) bystate.push(r);
+      else perhaps.push(r);                                         // RAJASTHAN SAREES, NEW RAJASTHAN SAREES KOTA: that is a name too
     }
   }
-  const whole = starts.length + inside.length + bycity.length, hits = starts.concat(inside, words, bycity), p = plain(name);
-  if(!hits.length && p.length > 3) for(const r of ROWS) if(plain(r.c).indexOf(p) === 0) hits.push(r);                    // a city by its sound: UDEYPUR
-  const some = hits.length > 3 ? [] : near(name).filter(r => !hits.includes(r)).slice(0, hits.length ? 4 : 8);
+  const whole = starts.length + inside.length + bycity.length, hits = starts.concat(inside, words, bycity, bystate), p = plain(name);
+  const some1 = new Set(hits), rest = new Map();                      // a city by its sound: UDEYPUR; and NASHIK is NASIK too, CHAKSU RAJ is CHAKSHU
+  if(p.length > 3) for(const r of ROWS) if(!some1.has(r)){
+    if(!rest.has(r.s)){ const at = theirs(r.s).at; rest.set(r.s, w.length > 1 && at.some(Boolean) ? oneWord(w.filter((x, i) => !at[i]).join(' ')) : ''); }
+    const t = r._b || (r._b = oneWord(r.c) || '-');
+    if(t === p.replace(/ /g, '') || t === rest.get(r.s) || (!some1.size && plain(r.c).indexOf(p) === 0)) hits.push(r);
+  }
+  const some = hits.length > 3 ? [] : [...new Set(near(name).concat(perhaps.length < 9 ? perhaps : []))].filter(r => !hits.includes(r)).slice(0, hits.length ? 4 : 8);
   if(!hits.length && !some.length && p.length > 4 && bones(p).length > 2){      // only a city, with a slip in it: AJMEER, JABLPUR
     const t = word(p.replace(/ /g, '')), towns = new Set((LISTS.ds || []).filter(c => oneWord(c)[0] === p[0] && like(t, [word(oneWord(c))]) >= 0.8));
     some.push(...ROWS.filter(r => towns.has(r.c)).slice(0, 8));
@@ -821,7 +886,7 @@ function search(raw){
 function typedNew(){
   const q = up($q.value).toUpperCase(), l = latin(q), no = firstNo(l);
   if((l.match(/[A-Z]/g) || []).length > 2) return {name: q, mob: ''};
-  return /^[6-9]\d{9}$/.test(no) ? {name: '', mob: no} : null;
+  return /^[6-9]\d{9}$/.test(no) && !/^\D*(\+|00)(?!0*91)\d{1,3}\D/.test(l) && !/^\D*(?!0|91)\d{1,3}[ -]+[6-9](?:[ -]?\d){9}\D*$/.test(l) ? {name: '', mob: no} : null;      // +977 98..., 977 98...: not without its country
 }
 function newBtn(found){
   const n = typedNew();
