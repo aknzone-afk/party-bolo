@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,address=no,date=no,email=no">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Party Bolo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2b1055">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#2b1055;color:#fff;
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  header{padding:14px 14px 10px;position:sticky;top:0;background:#2b1055;z-index:5;
+         padding-top:calc(14px + env(safe-area-inset-top))}
+  h1{margin:0 0 10px;font-size:19px;letter-spacing:.5px;color:#ffd84d}
+  #q{width:100%;padding:15px 14px;font-size:19px;border:0;border-radius:12px;
+     background:#fff;color:#111;outline:none}
+  #q::placeholder{color:#9b9b9b}
+  #meta{margin-top:7px;font-size:12px;color:#c0b3e8;min-height:16px}
+  #list{padding:0 10px 30px}
+  .row{background:#3d1d6e;border-radius:12px;padding:11px 13px;margin:8px 0;cursor:pointer}
+  .row:active{background:#4c2785}
+  .nm{font-size:17px;font-weight:600;line-height:1.25}
+  .sub{margin-top:5px;font-size:13.5px;color:#d7cdf5;display:flex;flex-wrap:wrap;gap:4px 10px}
+  .city{color:#7dffb0;font-weight:600}
+  .agent{color:#ffc46b}
+  .tr{color:#9fd0ff}
+  .atr{color:#1d0b3d;background:#ffd84d;font-weight:700;border-radius:5px;padding:1px 6px}
+  #need{margin-top:9px;font-size:13px;color:#1d0b3d;background:#ffd84d;
+        border-radius:9px;padding:8px 11px;font-weight:600;display:none}
+  #need.on{display:block}
+  .mob{margin-top:7px;font-size:15px;color:#fff;letter-spacing:.4px;
+       display:flex;flex-wrap:wrap;gap:4px 14px}
+  .mob span{color:#8ecdff}
+  .none{color:#ff9d9d}
+  .hint{padding:22px 16px;color:#b9abe4;font-size:15px;line-height:1.6;text-align:center}
+  mark{background:#ffd84d;color:#111;border-radius:3px;padding:0 1px}
+
+  .newrow{display:flex;gap:8px;margin:14px 2px 4px}
+  .newbtn{flex:1;min-width:0;padding:13px 8px;
+          border:1.5px dashed #ffd84d;background:transparent;color:#ffd84d;
+          font-size:14px;font-weight:600;border-radius:12px;cursor:pointer;line-height:1.35}
+  .newbtn:active{background:#3d1d6e}
+  .newbtn b{display:block;font-size:15px}
+  .newbtn.led{border-color:#7dffb0;color:#7dffb0}
+  .newbtn.led:active{background:#14402a}
+  .newbtn.tra{border-color:#9fd0ff;color:#9fd0ff}
+  .newbtn.tra:active{background:#15324f}
+  .newbtn.plus{display:block;width:calc(100% - 4px);margin:14px 2px 0;padding:14px 10px;overflow-wrap:anywhere}
+  .newbtn.plus b{font-size:16.5px;margin-bottom:3px}
+  .newbtn.plus.now{background:#ffd84d;color:#1d0b3d;border-style:solid}
+  .newbtn.plus.now:active{background:#e8c02f}
+
+  /* ---- slip ---- */
+  /* --kb = how far the phone's keyboard reaches up, --see = what is left to see: SEND is never hidden */
+  #slip{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:20;background:#1d0b3d;
+        border-top:2px solid #ffd84d;border-radius:16px 16px 0 0;
+        padding:12px 14px calc(14px + env(safe-area-inset-bottom));
+        box-shadow:0 -8px 24px rgba(0,0,0,.45);display:none;
+        max-height:var(--see,88vh);overflow-y:auto}
+  #slip.on{display:block}
+  .shead{display:flex;align-items:flex-start;gap:10px}
+  .shead .nm{flex:1}
+  .x{background:#3d1d6e;color:#fff;border:0;border-radius:9px;
+     font-size:18px;line-height:1;padding:7px 11px;cursor:pointer}
+  .fld{margin-top:9px}
+  .fld label{display:block;font-size:11.5px;color:#c0b3e8;margin:0 0 4px 2px;letter-spacing:.4px}
+  .fld input{width:100%;padding:12px;font-size:17px;border:0;border-radius:10px;
+             background:#fff;color:#111;outline:none}
+  .two{display:flex;gap:8px}
+  .two .fld{flex:1;min-width:0}
+  .closed{color:#1d0b3d;background:#ff9d9d;font-weight:700;border-radius:5px;padding:1px 6px}
+  .ebtn{background:#3d1d6e;color:#9fd0ff;border:1.5px solid #9fd0ff;border-radius:9px;
+        font-size:13px;font-weight:700;line-height:1;padding:8px 10px;cursor:pointer}
+  #editbox{display:none;margin-top:4px}
+  #editbox.on{display:block}
+  .say{margin-top:9px;font-size:14px;line-height:1.5;border-radius:10px;padding:10px 12px;display:none}
+  .say.on{display:block}
+  .say.ok{background:#7dffb0;color:#1d0b3d}
+  .say.no{background:#ff9d9d;color:#1d0b3d;font-weight:600}
+  .say.ask{background:#ffd84d;color:#1d0b3d;font-weight:600}
+  .say b{display:block}
+  .hbtn{background:#3d1d6e;color:#ffd84d;border:1.5px solid #ffd84d;border-radius:9px;
+        font-size:16px;font-weight:800;line-height:1;padding:7px 12px;cursor:pointer}
+  .hbtn.on{background:#ffd84d;color:#1d0b3d}
+  .btns{display:flex;gap:9px;margin-top:11px}
+  .big{flex:1;min-width:0;padding:15px 8px;border:0;border-radius:12px;
+       font-size:17px;font-weight:700;cursor:pointer}
+  .big:disabled{opacity:.45}
+  .big.wait:disabled{opacity:1}
+  #copy,.gold{background:#ffd84d;color:#1d0b3d}
+  #send,.blue{background:#29a4e8;color:#fff}
+  .green{background:#7dffb0;color:#1d0b3d}
+  .plain{background:#3d1d6e;color:#fff}
+  #copy.done{background:#7dffb0}
+  #out{margin-top:9px;font-size:13.5px;color:#fff;white-space:pre-wrap;
+       background:#2b1055;border-radius:10px;padding:9px 11px;line-height:1.5}
+  .pick{background:#fff;color:#111;position:relative}
+  .pick::after{content:'\25BE';position:absolute;right:11px;top:50%;
+               transform:translateY(-50%);color:#555;font-size:15px;pointer-events:none}
+  .pickwrap{position:relative}
+  #pick{position:fixed;top:0;right:0;bottom:var(--kb,0px);left:0;z-index:60;background:#1d0b3d;display:none;
+        flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px 0}
+  #pick.on{display:flex}
+  #pick .top{display:flex;gap:9px;align-items:center}
+  #pq{flex:1;min-width:0;padding:13px;font-size:17px;border:0;border-radius:11px;
+      background:#fff;color:#111;outline:none}
+  #plist{flex:1;overflow-y:auto;margin:10px 0;
+         padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  #plist div{padding:13px 12px;border-radius:10px;background:#3d1d6e;margin-bottom:7px;
+             font-size:16px;cursor:pointer}
+  #plist div:active{background:#4c2785}
+  #plist div.use{background:#ffd84d;color:#1d0b3d;font-weight:700}
+  #ptitle{font-size:12px;color:#c0b3e8;letter-spacing:.5px;margin:9px 2px 0}
+  .fld textarea{width:100%;padding:12px;font-size:16px;border:0;border-radius:10px;background:#fff;color:#111;
+                outline:none;font-family:inherit;line-height:1.4;resize:vertical;min-height:104px}
+  #editbox input.pick{padding-right:32px;cursor:pointer;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23552f96' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center/12px 8px}
+  #t_gst{flex:1;min-width:0}
+  #t_gst[readonly]{background:#d9d2ea;color:#4a3a70}
+  #t_no{flex:none;padding:0 14px;font-size:15px;font-weight:700;border-radius:10px;cursor:pointer;
+        background:#2b1055;color:#9fd0ff;border:1px solid #9fd0ff}
+  #t_no.on{background:#9fd0ff;color:#1d0b3d}
+  .hintline{font-size:12px;color:#c0b3e8;margin:5px 2px 0;line-height:1.45}
+  #gate{position:fixed;top:0;right:0;bottom:0;left:0;z-index:90;background:#2b1055;display:none;flex-direction:column;
+        align-items:center;justify-content:center;text-align:center;padding:26px 22px;overflow-y:auto}
+  #gate.on{display:flex}
+  #gate h2{margin:0 0 10px;font-size:23px;color:#ffd84d}
+  #gate p{margin:0 0 14px;font-size:16px;line-height:1.55;color:#e4dcfb;max-width:420px}
+  #gate .how{font-size:13.5px;color:#c0b3e8;text-align:left}
+  #gate .big{flex:none;width:100%;max-width:340px;margin-top:4px}
+  #gate input{width:100%;max-width:340px;padding:14px;font-size:16px;border:0;border-radius:11px;margin-bottom:10px}
+  #toast{position:fixed;left:14px;right:14px;top:calc(12px + env(safe-area-inset-top));z-index:95;background:#7dffb0;
+         color:#1d0b3d;font-size:16px;font-weight:700;border-radius:12px;padding:14px 16px;display:none;
+         box-shadow:0 6px 20px rgba(0,0,0,.45);text-align:center}
+  #toast.on{display:block;white-space:pre-line}
+  #toast.bad{background:#ffd9d6;color:#7a0000;cursor:pointer}
+  #toast.bad::after{content:'tap here to close';display:block;font-size:12px;font-weight:400;margin-top:5px}
+  #me,#tr{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:70;background:#1d0b3d;
+      border-top:2px solid #ffd84d;border-radius:16px 16px 0 0;display:none;
+      padding:14px 14px calc(16px + env(safe-area-inset-bottom));max-height:var(--see,88vh);overflow-y:auto;
+      box-shadow:0 -8px 24px rgba(0,0,0,.45)}
+  #tr{z-index:20}
+  #me.on,#tr.on{display:block}
+  #me h2,#tr h2{margin:0 0 3px;font-size:17px;color:#ffd84d;flex:1}
+  #me p{margin:0 0 4px;font-size:13px;color:#c0b3e8;line-height:1.5}
+  #mesave{width:100%;margin-top:11px;padding:15px;border:0;border-radius:12px;
+          background:#ffd84d;color:#1d0b3d;font-size:17px;font-weight:700;cursor:pointer}
+  #whoami{font-size:11.5px;color:#9b8fd0;padding:4px 4px 30px;text-align:center}
+  #whoami u{cursor:pointer}
+  .tagnew{display:inline-block;background:#ffd84d;color:#1d0b3d;font-size:11px;
+          font-weight:700;border-radius:5px;padding:2px 6px;margin-left:6px;vertical-align:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>PARTY BOLO</h1>
+  <input id="q" autocomplete="off" autocorrect="off" autocapitalize="characters"
+         spellcheck="false" maxlength="110" enterkeyhint="search" placeholder="party name  /  city  /  mobile no.">
+  <div id="meta"></div>
+</header>
+<div id="list"></div>
+<div id="whoami"></div>
+
+<div id="toast" role="status"></div>
+
+<div id="gate" class="on">
+  <h2 id="g_h">PARTY BOLO</h2>
+  <p id="g_p">Opening&hellip;</p>
+  <p id="g_how" class="how"></p>
+  <input id="g_key" style="display:none" placeholder="paste the full link here" autocomplete="off" spellcheck="false">
+  <button id="g_go" class="big gold" style="display:none">TRY AGAIN</button>
+</div>
+
+<div id="me">
+  <div class="shead"><h2>Who are you?</h2><button class="x" id="mclose" aria-label="close">&times;</button></div>
+  <p>Your name and number go under everything you send or change, so the group knows who did it.</p>
+  <div class="two">
+    <div class="fld"><label>YOUR NAME</label>
+      <input id="m_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+    <div class="fld"><label>MOBILE</label>
+      <input id="m_mob" inputmode="tel" autocomplete="off"></div>
+  </div>
+  <div class="say no" id="msay"></div>
+  <button id="mesave">SAVE</button>
+</div>
+
+<div id="pick">
+  <div class="top">
+    <input id="pq" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="type to find">
+    <button class="x" id="pclose" aria-label="close">&times;</button>
+  </div>
+  <div id="ptitle"></div>
+  <div id="plist"></div>
+</div>
+
+<div id="tr">
+  <div class="shead"><h2>NEW TRANSPORT</h2><button class="x" id="tclose" aria-label="close">&times;</button></div>
+  <div class="fld"><label>GST NUMBER</label>
+    <div class="two"><input id="t_gst" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"
+           maxlength="22" placeholder="15 letters and digits"><button id="t_no">NO GST</button></div></div>
+  <div class="fld" id="t_box" style="display:none"><label>TRANSPORT NAME</label>
+    <input id="t_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+  <div class="hintline" id="t_info"></div>
+  <div class="say" id="tsay"></div>
+  <div class="btns"><button class="big blue" id="t_go" disabled>CREATE TRANSPORT</button></div>
+</div>
+
+<div id="slip">
+  <div class="shead">
+    <div class="nm" id="sname"></div>
+    <button class="ebtn" id="etog" title="edit the ledger">EDIT</button>
+    <button class="hbtn" id="htog" title="HASTE">H</button>
+    <button class="x" id="sclose" aria-label="close">&times;</button>
+  </div>
+  <div class="sub" id="ssub"></div>
+  <div id="need"></div>
+
+  <div id="newfields" style="display:none">
+    <div class="fld"><label>PARTY NAME , CITY</label>
+      <input id="f_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="110"></div>
+  </div>
+
+  <div class="two" id="hbrow">
+    <div class="fld" id="hastebox"><label>HASTE &nbsp;(&#2361;&#2360;&#2381;&#2340;&#2375;)</label>
+      <input id="f_haste" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="name"></div>
+    <div class="fld"><label>BY &nbsp;(who is showing)</label>
+      <input id="f_by" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="name"></div>
+  </div>
+
+  <div id="editbox">
+    <div class="fld"><label>BROKER</label>
+      <input id="e_broker" class="pick" data-list="br" readonly></div>
+    <div class="fld"><label>TRANSPORT</label>
+      <input id="e_transport" class="pick" data-list="tr" readonly></div>
+    <div class="two">
+      <div class="fld"><label>DESTINATION</label>
+        <input id="e_destination" class="pick" data-list="ds" readonly></div>
+      <div class="fld"><label>STATE</label>
+        <input id="e_state" class="pick" data-list="st" readonly></div>
+    </div>
+    <div class="two">
+      <div class="fld" style="flex:0 0 96px"><label>PIN</label>
+        <input id="e_pin" inputmode="numeric" autocomplete="off" maxlength="6"></div>
+      <div class="fld"><label>MOBILE &nbsp;(comma between two)</label>
+        <input id="e_mobile" inputmode="tel" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="fld"><label>ADDRESS &nbsp;(Tally keeps 4 lines, more are joined)</label>
+      <textarea id="e_address" rows="4" autocorrect="off" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea></div>
+    <div class="fld"><label>NAME</label>
+      <input id="e_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+    <div class="hintline">GST number, PAN and credit days can only be changed inside Tally.</div>
+  </div>
+
+  <div id="out"></div>
+  <div class="say" id="ssay"></div>
+  <div class="btns" id="b_send">
+    <button class="big" id="copy">COPY</button>
+    <button class="big" id="send">SEND</button>
+  </div>
+  <div class="btns" id="b_edit" style="display:none">
+    <button class="big plain" id="e_back">BACK</button>
+    <button class="big blue" id="e_save">SAVE</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- the relay
+// The link opens only while the shop PC is on, 10:00 AM - 8:30 PM, and at the shop. The relay
+// holds those rules, not this page. Party data travels sealed with the key of the link.
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const RELAY = LOCAL ? 'http://localhost:8873/' : 'https://asia-south1-akn-chat-a7dd8.cloudfunctions.net/partyBolo';
+const $ = id => document.getElementById(id);
+const $q = $('q'), $list = $('list'), $meta = $('meta'), $slip = $('slip'), $out = $('out'), $gate = $('gate');
+
+let KEY = null, HEX = '', TOKEN = '', PASS = '', PASS_AT = 0;
+let BASE = '', VER = '', BASE_ROWS = [], BASE_LISTS = {}, ROWS = [], LISTS = {}, CAN = {}, AT = '';
+let OPEN = false, lastGood = 0, misses = 0;
+
+const HELD = {};                                                   // a browser that may not store anything: kept as long as the page is open
+function store(box, k, v){ HELD[k] = v === null ? '' : v; try{ v === null ? window[box].removeItem(k) : window[box].setItem(k, v); }catch(e){} }
+function stored(box, k){ try{ const v = window[box].getItem(k); if(v) return v; }catch(e){} return HELD[k] || ''; }
+const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
+const unhex = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
+function b64(u){ let s = ''; for(let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function openKey(){
+  const m = (location.hash + '&' + location.search).match(/[#?&]k=([0-9a-fA-F]{64})/);
+  HEX = (m ? m[1] : stored('localStorage', 'pb_k') || stored('sessionStorage', 'pb_k')).toLowerCase();
+  if(!/^[0-9a-f]{64}$/.test(HEX)) return false;
+  store('localStorage', 'pb_k', HEX); store('sessionStorage', 'pb_k', HEX);
+  if(m) history.replaceState(null, '', location.pathname);       // never in a screenshot
+  const raw = unhex(HEX);
+  KEY = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const h = await crypto.subtle.importKey('raw', raw, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  TOKEN = hex(new Uint8Array(await crypto.subtle.sign('HMAC', h, new TextEncoder().encode('party bolo page 1'))));
+  return true;
+}
+async function unsealRaw(u){ return new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: u.subarray(0, 12)}, KEY, u.subarray(12))); }
+async function unseal(z){ return JSON.parse(new TextDecoder().decode(await unsealRaw(unb64(z)))); }
+async function seal(o){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, KEY, new TextEncoder().encode(JSON.stringify(o))));
+  const u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12);
+  return b64(u);
+}
+
+// gzip: the phone's own way, or this small one on an older phone
+async function gunzip(u){
+  if(typeof DecompressionStream === 'function'){
+    try{ return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }catch(e){}
+  }
+  return inflate(u.subarray(10), new DataView(u.buffer, u.byteOffset + u.length - 4, 4).getUint32(0, true));
+}
+function inflate(src, size){
+  const out = new Uint8Array(size); let op = 0, ip = 0, hold = 0, have = 0;
+  const bits = n => { while(have < n){ hold |= src[ip++] << have; have += 8; } const v = hold & ((1 << n) - 1); hold >>>= n; have -= n; return v; };
+  const tree = lens => {
+    const count = new Uint16Array(16), at = new Uint16Array(16), sym = new Uint16Array(lens.length);
+    for(const l of lens) count[l]++;
+    count[0] = 0;
+    for(let i = 1; i < 16; i++) at[i] = at[i - 1] + count[i - 1];
+    for(let i = 0; i < lens.length; i++) if(lens[i]) sym[at[lens[i]]++] = i;
+    return {count, sym};
+  };
+  const next = t => {
+    let code = 0, first = 0, index = 0;
+    for(let l = 1; l < 16; l++){
+      code |= bits(1);
+      const c = t.count[l];
+      if(code - c < first) return t.sym[index + code - first];
+      index += c; first = (first + c) << 1; code <<= 1;
+    }
+    throw new Error('bad data');
+  };
+  const LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const LX = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const DX = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  const OR = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  for(let last = 0; !last;){
+    last = bits(1);
+    const kind = bits(2);
+    if(kind === 0){
+      hold = have = 0;
+      const n = src[ip] | src[ip + 1] << 8; ip += 4;
+      out.set(src.subarray(ip, ip + n), op); ip += n; op += n;
+      continue;
+    }
+    let lit, dist;
+    if(kind === 1){
+      const l = new Uint8Array(288).fill(8, 0, 144).fill(9, 144, 256).fill(7, 256, 280).fill(8, 280);
+      lit = tree(l); dist = tree(new Uint8Array(30).fill(5));
+    }else{
+      const nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4, cl = new Uint8Array(19);
+      for(let i = 0; i < nc; i++) cl[OR[i]] = bits(3);
+      const ct = tree(cl), l = new Uint8Array(nl + nd);
+      for(let i = 0; i < nl + nd;){
+        const s = next(ct);
+        if(s < 16){ l[i++] = s; continue; }
+        const v = s === 16 ? l[i - 1] : 0;
+        let n = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7);
+        while(n--) l[i++] = v;
+      }
+      lit = tree(l.subarray(0, nl)); dist = tree(l.subarray(nl));
+    }
+    for(;;){
+      const s = next(lit);
+      if(s === 256) break;
+      if(s < 256){ out[op++] = s; continue; }
+      const n = LB[s - 257] + bits(LX[s - 257]), d = next(dist), back = DB[d] + bits(DX[d]);
+      for(let i = 0; i < n; i++, op++) out[op] = out[op - back];
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- where is this phone?
+function where(){
+  return new Promise((good, bad) => {
+    if(!navigator.geolocation) return bad({code: 1});
+    let best = null, id = null, over = false;
+    const end = () => { if(over) return; over = true; navigator.geolocation.clearWatch(id); clearTimeout(t);
+                        best ? good(best) : bad({code: 3}); };
+    let t = setTimeout(end, 25000), met = false;                   // the question "allow location?" may still stand on the screen
+    const now = () => { if(!met){ met = true; clearTimeout(t); t = setTimeout(end, 7500); } };
+    id = navigator.geolocation.watchPosition(p => {
+      const c = p.coords; now();
+      if(!best || c.accuracy <= best[2]) best = [c.latitude, c.longitude, c.accuracy];
+      if(best[2] <= 100) end();                                    // good enough, else wait for a better one
+    }, e => { if(e.code === 1){ best = null; over || (over = true, navigator.geolocation.clearWatch(id), clearTimeout(t), bad(e)); }
+              else if(best || e.code === 3) end(); else now(); }, {enableHighAccuracy: true, maximumAge: 30000, timeout: 8500});
+    if(over) navigator.geolocation.clearWatch(id);
+  });
+}
+
+async function ask(body, ms){
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms || 12000);
+  try{
+    const r = await fetch(RELAY, {method: 'POST', headers: {'Content-Type': 'text/plain'}, cache: 'no-store',
+                                  body: JSON.stringify(Object.assign({t: TOKEN}, body)), signal: stop.signal});
+    return await r.json();
+  }catch(e){ return null; }
+  finally{ clearTimeout(t); }
+}
+// one question to the relay; when it wants to know where the phone is, the phone looks and asks again
+async function allowed(){ try{ return (await navigator.permissions.query({name: 'geolocation'})).state === 'granted'; }catch(e){ return false; } }
+let looking = null;
+function lookAround(){ return looking = looking || where().finally(() => { looking = null; }); }
+async function knock(body, ms){
+  let r = await ask(Object.assign({p: PASS}, body), ms);
+  if(r && r.why === 'loc'){
+    if(!OPEN && !(DOOR[WHY] && DOOR[WHY][2])) gate('look');          // a door with a button stays until the place is known
+    let loc;
+    try{ loc = await lookAround(); }catch(e){ return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
+    r = await ask(Object.assign({loc}, body), ms);
+  }
+  if(r && r.p){ PASS = r.p; PASS_AT = Date.now(); store('sessionStorage', 'pb_p', PASS); }
+  return r;
+}
+
+// ---------------------------------------------------------------- the closed door
+const DOOR = {
+  look: ['PARTY BOLO', 'Checking that you are at the shop\u2026'],
+  hours: ['CLOSED NOW', 'This link works from 10:00 AM to 8:30 PM.'],
+  pc: ['SHOP PC DOES NOT ANSWER', 'It is off, or its internet is down. This link opens by itself when the PC is back. If it stays like this, tell the owner.'],
+  net: ['NO INTERNET', 'The phone cannot reach the shop. It tries again by itself.'],
+  far: ['NOT AT THE SHOP', 'This link works only at B.B. Synthetics, Sai Krupa Market.', 1],
+  vague: ['WHERE ARE YOU?', 'The phone is not sure enough where it is.', 1,
+          'Turn on Wi-Fi (no need to connect it) and <b>Precise Location</b> for this browser, then try again.'],
+  nofix: ['WHERE ARE YOU?', 'The phone did not find its place. Turn on Location and Wi-Fi, then try again.', 1],
+  denied: ['ALLOW LOCATION', 'This link works only at the shop, so the phone has to show where it is.', 1,
+           '<b>iPhone:</b> Settings \u2192 Privacy &amp; Security \u2192 Location Services \u2192 Safari Websites \u2192 While Using, Precise Location on.<br>' +
+           '<b>Android:</b> tap the sign left of the address \u2192 Permissions \u2192 Location \u2192 Allow.<br>' +
+           'Opened it inside Telegram or WhatsApp? Open it in Safari or Chrome.'],
+  key: ['LINK NOT COMPLETE', 'The key of the link is missing. Paste the full link here once.', 2],
+  wrong: ['LINK CHANGED', 'This link is old. Paste the new full link here.', 2],
+};
+let WHY = '';
+function gate(why, r){
+  const d = DOOR[why] || DOOR.net;
+  WHY = why;
+  if(why === 'denied' && HEX) history.replaceState(null, '', location.pathname + '#k=' + HEX);      // so "Open in Safari / Chrome" takes the whole link along
+  $('g_h').textContent = d[0];
+  let p = d[1];
+  if(why === 'far' && r && r.m) p += ' You are about ' + (r.m < 1000 ? Math.round(r.m / 50) * 50 + ' m' : (r.m / 1000).toFixed(r.m < 10000 ? 1 : 0) + ' km') + ' away.';
+  $('g_p').textContent = p;
+  $('g_how').innerHTML = d[3] || '';
+  $('g_key').style.display = d[2] === 2 ? '' : 'none';
+  $('g_go').style.display = d[2] ? '' : 'none';
+  $('g_go').textContent = d[2] === 2 ? 'OPEN' : why === 'denied' ? 'ALLOW LOCATION' : 'TRY AGAIN';
+  $gate.classList.add('on');
+}
+function shut(why, r){
+  OPEN = false; misses = 0;
+  if(why === 'net' || why === 'pc' || why === 'vague' || why === 'nofix'){           // for a while only: the door covers the page, nothing typed is lost
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    return gate(why, r);
+  }                                                                // else nothing of the list stays on the phone
+  BASE = VER = AT = ''; BASE_ROWS = []; ROWS = []; LISTS = {}; BASE_LISTS = {};
+  if(why === 'far' || why === 'hours'){ PASS = ''; store('sessionStorage', 'pb_p', null); }
+  closeSlip(); closeTr(); closePick(); $('me').classList.remove('on');
+  $list.innerHTML = ''; $meta.textContent = '';
+  if(document.activeElement && document.activeElement.blur && why !== 'key' && why !== 'wrong') document.activeElement.blur();
+  gate(why, r);
+}
+$('g_go').onclick = async () => {
+  if($('g_key').style.display !== 'none'){
+    const m = $('g_key').value.match(/([0-9a-fA-F]{64})/);
+    if(!m){ $('g_p').textContent = 'That is not the full link. Copy the whole link and paste it here.'; return; }
+    store('localStorage', 'pb_k', m[1]); store('sessionStorage', 'pb_k', m[1]);
+    $('g_key').value = '';
+    return start();
+  }
+  gate('look');
+  sync(true);
+};
+
+// ---------------------------------------------------------------- live
+const WAITING = new Map();                                        // press -> who waits for its answer
+let syncing = false, timer2 = null;
+async function sync(now){
+  if(syncing || !KEY || (document.hidden && !now)) return;
+  syncing = true;
+  try{
+    if(WHY === 'denied' && !now && !(await allowed())) return;      // never ask twice by itself: a phone that is asked three times blocks the page for a week
+    if(OPEN && PASS_AT && Date.now() - PASS_AT > 240000){           // still at the shop? asked quietly
+      PASS_AT = Date.now();
+      const again = () => { PASS_AT = Date.now() - 180000; };       // not sure this time: once more in a minute
+      lookAround().then(loc => ask({op: 'see', loc, b: BASE, v: VER})).then(r => {
+        if(r && r.p){ PASS = r.p; store('sessionStorage', 'pb_p', PASS); }
+        else if(r && r.why === 'far') shut('far', r);
+        else again();
+      }).catch(again);
+    }
+    const r = await knock({op: 'see', b: BASE, v: VER, ids: [...WAITING.keys()]});
+    if(!r || (r.err && r.err !== 'key')){
+      if(!OPEN ? WHY === 'look' || !WHY : Date.now() - lastGood > 60000) shut('net');
+      else if(OPEN) $meta.textContent = 'no internet\u2026';
+      return;
+    }
+    if(r.err === 'key') return shut('wrong');
+    if(!r.on){
+      // the relay forgets the PC when it restarts; the PC knocks again within 15 seconds
+      if(OPEN && r.why === 'pc' && Date.now() - (misses = misses || Date.now()) < 28000) return;
+      return shut(r.why, r);
+    }
+    misses = 0; lastGood = Date.now(); CAN = r.can || {}; AT = r.at || '';
+    for(const id in (r.r || {})){
+      const w = WAITING.get(id);
+      if(w){ WAITING.delete(id); w(await unseal(r.r[id])); }
+    }
+    let fresh = false;
+    if(r.b && r.b !== BASE){
+      const stop = new AbortController(), t = setTimeout(() => stop.abort(), 45000);
+      let z;
+      try{ const g = await fetch(RELAY + '?b=' + r.b, {signal: stop.signal}); if(!g.ok) return; z = await g.arrayBuffer(); }finally{ clearTimeout(t); }
+      const d = JSON.parse(new TextDecoder().decode(await gunzip(await unsealRaw(new Uint8Array(z)))));
+      BASE_ROWS = d.rows; BASE_LISTS = d.lists; BASE = r.b; VER = '';
+      ROWS = d.rows.slice(); LISTS = d.lists; fresh = true;          // a copy: what is edited here must not change the base
+    }
+    if(r.d){
+      const d = await unseal(r.d);
+      const out = new Map(d.rows.map(x => [x.n, x])), gone = new Set(d.gone);
+      ROWS = BASE_ROWS.filter(x => !gone.has(x.n) && !out.has(x.n)).concat(d.rows)
+                      .sort((a, b) => a.n.toUpperCase() < b.n.toUpperCase() ? -1 : 1);
+      LISTS = d.lists || BASE_LISTS; VER = r.v; fresh = true;
+    }
+    if(!r.b){ $('g_p').textContent = 'The PC is reading the party list\u2026'; return; }
+    const first = !OPEN;
+    OPEN = true; WHY = '';
+    $gate.classList.remove('on');
+    if(first && location.hash) history.replaceState(null, '', location.pathname);
+    if(first || fresh){
+      const again = PICK && ROWS.find(x => x.n === PICK.n);
+      if(again){                                                    // the open party too; what he types and what he was just told stay
+        PICK = again;
+        if(!EDITING()){ const c = $say.className, h = $say.innerHTML; slipHead(); build(); $say.className = c; $say.innerHTML = h; }
+      }
+      draw(); meDraw();
+      if(first && !sheet()) $q.focus({preventScroll: true});
+    }else metaLine();
+  }catch(e){ if(!OPEN) gate('net'); }
+  finally{ syncing = false; plan(); }
+}
+function plan(){
+  clearTimeout(timer2);
+  timer2 = setTimeout(sync, WAITING.size || (OPEN && WHY) ? 1100 : OPEN ? 7000 : WHY === 'pc' || WHY === 'net' || WHY === 'look' ? 6000 : 20000);
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) return;
+  if(OPEN && Date.now() - lastGood > 600000) gate('look');          // long in the pocket: first the relay, then the list again
+  lastGood = Math.max(lastGood, Date.now() - 45000);                // the time asleep is no missing internet
+  if(WHY !== 'key' && WHY !== 'wrong') sync();
+});
+addEventListener('pageshow', e => { if(e.persisted) sync(); });
+
+// a press: sealed, sent once (the number makes a repeat harmless), then the PC's own answer
+const LOOSE = new Map();                                           // a press whose end is not known: pressed again it keeps its number, so the PC cannot do it twice
+async function press(kind, data, ms){
+  const same = JSON.stringify([kind, data]), old = LOOSE.get(same);
+  try{
+    let a = await once(kind, data, ms, same, old && Date.now() - old.at < 600000 ? old.id : '');
+    if(a.late && old) a = await once(kind, data, ms, same, '');     // the old number came too late, nothing was done: now with a new one
+    return a;
+  }catch(e){ return {state: 'unsure', say: 'Something went wrong on this phone. Check before you press again.'}; }
+}
+async function once(kind, data, ms, same, known){
+  const id = known || hex(crypto.getRandomValues(new Uint8Array(16)));
+  const loose = say => { LOOSE.set(same, {id, at: Date.now()}); return {state: 'unsure', say}; };
+  LOOSE.delete(same);
+  const z = await seal(Object.assign({id, kind, me: meGet()}, data));
+  let r, tries = 3, back = 7;
+  for(;;){                                                         // the relay itself may have restarted this very second:
+    r = await knock({op: 'put', id, z});                           // the PC finds it again within 15, nothing typed is lost
+    if(!(r ? r.why === 'pc' && OPEN && --back : --tries)) break;
+    await new Promise(f => setTimeout(f, r ? 2500 : 1500));
+  }
+  if(!r) return loose('The internet broke off. Check before you press again.');
+  if(!r.on){ shut(r.why || 'net', r); return tries < 3 ? loose('The internet broke off. Check before you press again.') : {state: 'no', say: 'Nothing was done.'}; }
+  if(!r.ok) return {state: 'no', say: 'Too many at once. Wait a minute and press again.'};
+  return new Promise(done => {
+    let left = (ms || 75000) / 1000;                                // only seconds with the page in front of him count
+    const t = setInterval(() => {
+      if(document.hidden || --left > 0) return;
+      clearInterval(t); WAITING.delete(id);
+      done(loose('The PC did not answer. Check before you press again.'));
+    }, 1000);
+    WAITING.set(id, a => { clearInterval(t); done(a); });
+    clearTimeout(timer2); timer2 = setTimeout(sync, 700);
+  });
+}
+
+let toastT = null, GOOD = '', BAD = [];
+function toastDraw(){ $('toast').textContent = BAD.concat(GOOD || []).join('\n'); $('toast').className = BAD.length ? 'on bad' : GOOD ? 'on' : ''; }
+function toast(s, bad){                                            // good news goes by itself, bad news only when he has tapped it
+  if(bad) BAD.includes(s) || BAD.push(s);
+  else{ GOOD = s; clearTimeout(toastT); toastT = setTimeout(() => { GOOD = ''; toastDraw(); }, 3500); }
+  toastDraw();
+}
+$('toast').onclick = () => { GOOD = ''; BAD = []; toastDraw(); };
+function say(el, kind, html){ el.className = 'say' + (html ? ' on ' + kind : ''); el.innerHTML = html || ''; }
+
+// ---------------------------------------------------------------- who is using this phone
+const $me = $('me'), M = {name: $('m_name'), mob: $('m_mob')};
+let afterMe = null;
+function meGet(){
+  try{ const me = JSON.parse(stored('localStorage', 'pb_me') || 'null'); return me && me.n && /^[6-9]\d{9}$/.test(me.m || '') ? me : null; }catch(e){ return null; }
+}
+function meLine(){ const me = meGet(); return me ? me.n + ' ' + me.m : ''; }
+function meShow(then){
+  let old = {}; try{ old = JSON.parse(stored('localStorage', 'pb_me') || '{}') || {}; }catch(e){}
+  M.name.value = old.n || ''; M.mob.value = old.m || '';
+  afterMe = typeof then === 'function' ? then : null;
+  say($('msay'), 'no', '');
+  $me.classList.add('on');
+  (M.name.value ? M.mob : M.name).focus();
+}
+function meDraw(){
+  const me = meGet();
+  $('whoami').innerHTML = me ? 'you are <b>' + esc(me.n) + '</b> \u00b7 ' + esc(me.m) + ' &nbsp;<u id="mechange">change</u>'
+                             : '<u id="mechange">tell us who you are</u>';
+  $('mechange').onclick = () => meShow();
+}
+$('mclose').onclick = () => { $me.classList.remove('on'); afterMe = null; };
+$('mesave').onclick = () => {
+  const n = up(M.name.value).toUpperCase().slice(0, 30), m = tenDigit(M.mob.value);
+  if(n.length < 2) return say($('msay'), 'no', 'Write your name.'), M.name.focus();
+  if(!/^[6-9]\d{9}$/.test(m)) return say($('msay'), 'no', 'The mobile number has 10 digits.'), M.mob.focus();
+  store('localStorage', 'pb_me', JSON.stringify({n, m}));
+  $me.classList.remove('on');
+  meDraw(); build();
+  const f = afterMe; afterMe = null; if(f) f();
+};
+
+// ---------------------------------------------------------------- finding a party
+function esc(s){ return String(s || '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+function up(s){ return (s || '').trim().replace(/\s+/g, ' '); }
+function hl(text, needle){                                         // needle: what was typed, or its single words
+  const t = String(text || ''), w = [].concat(needle || []).filter(Boolean).map(x => x.replace(/[^A-Za-z0-9 ]/g, '\\$&'));
+  return w.length ? t.split(new RegExp('(' + w.join('|') + ')', 'i')).map((x, i) => i % 2 ? '<mark>' + esc(x) + '</mark>' : esc(x)).join('') : esc(t);
+}
+// +91 9XXXX XXXXX / 091-... / 0 9XXXX... -> 9XXXXXXXXX ; a longer number stays as long as it is
+function tenDigit(s){
+  let d = (s || '').replace(/^\s*\+\s*91/, '').replace(/\D/g, '');
+  while(d.length > 10 && /^(0|91)/.test(d)) d = d.replace(/^(0|91)/, '');
+  return d;
+}
+// HASTE is only ever written on a SURAT delivery (SURATGARH is a different town)
+function isSurat(c){ return up(c).toUpperCase() === 'SURAT'; }
+function agentTransport(t){ return /^AGENT.?S\s+TRANSPORT$/i.test(up(t)); }
+function isClosed(n){ return /\bCLOSED?\b/i.test(n); }
+function agent(r){ return /^SUNDRY DEBTORS$/i.test(r.g) ? '' : r.g; }
+function keyFor(s){ return (s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+// Spoken or typed in Hindi or Gujarati: the same sounds in English letters. Both alphabets have the same order.
+const VOWEL = 'A A I I U U RI LI E E E E O O O O'.split(' '), SIGN = 'A I I U U RI RI E E E E O O O O'.split(' ');
+const SOUND = 'K KH G GH N CH CHH J JH N T TH D DH N T TH D DH N N P PH B BH M Y R R L L L V SH SH S H'.split(' ');
+const DOTTED = 'K KH G Z R RH F Y'.split(' ');
+function latin(s){
+  return s.replace(/[\u0900-\u097F\u0A80-\u0AFF\u200C\u200D]+/g, w => {
+    const u = [];                                                  // [consonant, vowel, nasal]; vowel null = the unwritten A
+    for(const ch of w){
+      let c = ch.charCodeAt(0); c -= c >= 0x0A80 ? 0x0A80 : 0x0900;
+      const l = u[u.length - 1];
+      if(c >= 0x66 && c <= 0x6F) u.push([String(c - 0x66), '', '']);
+      else if(c >= 5 && c <= 0x14) u.push(['', VOWEL[c - 5], '']);
+      else if(c >= 0x15 && c <= 0x39) u.push([SOUND[c - 0x15], null, '']);
+      else if(c >= 0x58 && c <= 0x5F) u.push([DOTTED[c - 0x58], null, '']);
+      else if(c === 0x64 || c === 0x65) u.push([' ', '', '']);
+      else if(!l) continue;
+      else if(c >= 0x3E && c <= 0x4C) l[1] = SIGN[c - 0x3E];
+      else if(c === 0x4D) l[1] = '';
+      else if(c === 1 || c === 2) l[2] = 'N';
+      else if(c === 0x3C) l[0] = ({D: 'R', DH: 'RH', J: 'Z', PH: 'F'})[l[0]] || l[0];
+    }
+    for(let i = u.length - 1; i > 0; i--){                          // the unwritten A is silent at the end and between two vowels: RAJKOT, UDAYPUR
+      if(u[i][1] !== null || u[i][2]) continue;
+      if(i === u.length - 1 || (u[i - 1][1] !== '' && u[i + 1][1] !== '' && u[i + 1][0])) u[i][1] = '';
+    }
+    return u.map((x, i) => x[0] + (x[1] === null ? 'A' : x[1]) + (x[2] && u[i + 1] && /^[PBM]/.test(u[i + 1][0]) ? 'M' : x[2])).join('');
+  });
+}
+// One spelling for one sound: SHRI = SHREE, LAXMI = LAKSHMI, JAY = JAI. Then words that every second shop has are left out.
+function plain(s){
+  return latin(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/X/g, 'KS').replace(/PH/g, 'F').replace(/([BCDGJKST])H/g, '$1')
+    .replace(/[CQ]/g, 'K').replace(/W/g, 'V').replace(/Z/g, 'J').replace(/EE|Y/g, 'I').replace(/OO/g, 'U').replace(/([A-Z])\1+/g, '$1')
+    .replace(/\bAH?[AE]?M[AE]?DA[BV]AD\b/g, 'AHMDABAD').replace(/([AEIOU])D(?=[AEIOU])/g, '$1R').trim();     // NAKODA = NAKORA, KHERWADA = KHERWARA
+}
+const EVERY = new Set(plain('SAREE SAREES SARI SARIS SADI SADEE SADIYA CENTRE CENTER CENTERS SENTER SENTAR SENTRE FABRIC FABRICS FAB FEBRIK FEBRIKS FASHION FASHIONS ' +
+  'FESHAN FAISHAN FASHAN FESHION TEXTILE TEXTILES TEX TEKSTAIL TEKSTAILS TEKSATAIL SYNTHETIC SYNTHETICS SINTHETIK SINTHETIKS CREATION CREATIONS KRIESHAN KRIYESHAN COLLECTION ' +
+  'COLLECTIONS KALEKSHAN KOLEKSHAN EMPORIUM EMPORIYAM STORE STORES STOR HOUSE HAUS HAUSH TRADERS TRADER TREDARS TREDERS TRADING TREDING AGENCY AGENCIES EJENSI EJANSI ' +
+  'COMPANY CO KAMPANI KAMPNI CLOTH KLOTH SHOWROOM SHOROOM SHORUM AND END THE PVT LTD LLP PRAIVET PRIVATE PRIVET LIMITED').split(' '));
+const split = s => s.split(' ').filter(Boolean), bones = w => w.replace(/[AEIOU]/g, '').replace(/D/g, 'R');      // BEWAR = BEAWER
+const EVERYBONE = new Set([...EVERY].map(bones).filter(x => x.length > 3 && !/^(KRSN|PRVT|SVRM)$/.test(x)));   // TEXITLE = TEXTILE, but KRISHNA, PARVATI are names
+function core(s){
+  const w = split(plain((s || '').replace(/^\s*M[\/. ]*S[. ]+/i, ''))), own = w.filter(x => !EVERY.has(x) && !EVERYBONE.has(bones(x)));
+  return own.length ? own : w;
+}
+function word(x){ const g = new Set(['^' + x[0]]); for(let i = 1; i < x.length; i++) g.add(x.substr(i - 1, 2)); return {x, g, b: bones(x)}; }
+function oneOff(a, b){                                              // one letter more, less or other, or two that changed places
+  let i = 0; while(i < a.length && a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+function like(a, list){                                            // how well one typed word fits one of theirs, 0..1
+  let best = 0;
+  for(const y of list){
+    let k = 0; for(const g of a.g) if(y.g.has(g)) k++;
+    k /= a.g.size;
+    if(k < 0.8 && a.b === y.b && a.b.length > 1 && a.x.length > 3 && Math.abs(a.x.length - y.x.length) < 3) k = 0.8;
+    if(k < 0.8 && a.x.length > 4 && oneOff(a.x, y.x)) k = 0.8;
+    if(k > best) best = k;
+  }
+  return best;
+}
+let TOWNS = new Set(), TOWNS_OF = null;
+const shop = x => x.length > 4 && [...EVERY].some(y => y.length > 4 && (x.length > 5 || x[0] === y[0]) && oneOff(x, y));    // COLECTION, FASIHON: a shop word with a slip in it; NARESH is a name
+function sound(r){                                                 // how a party sounds; worked out once
+  if(r._r) return r._r;
+  const n = core(r.n).map(word);
+  return r._r = {n, two: n.slice(1).map((x, i) => word(n[i].x + x.x)), all: split(plain(r.n)).map(word), size: n.reduce((a, x) => a + x.x.length, 0),
+                 same: n.map(x => x.x).join(''), city: split(plain(r.c)).map(word)};
+}
+function near(q){                                                  // nothing by that spelling: who sounds like it?
+  if(TOWNS_OF !== LISTS.ds){ TOWNS_OF = LISTS.ds; TOWNS = new Set((LISTS.ds || []).map(plain)); }
+  const all = split(plain(q)), every = all.map(word), most = core(q), best = new Map(), slip = new Set(most.filter(shop));
+  for(const r of ROWS) if(slip.size) for(const x of sound(r).all) slip.delete(x.x);          // somebody is really called that
+  const own = most.filter(x => !slip.has(x));
+  for(const words of !own.length ? [most] : own.every(x => TOWNS.has(x)) ? [own, all] : [own]) nearBy(words.map(word), every, best);     // KOTA SAREE KOTA: a name can be a town
+  const out = [...best].sort((x, y) => y[1] - x[1]);
+  return out.filter(x => x[1] > out[0][1] - 0.2).slice(0, 8).map(x => x[0]);
+}
+function nearBy(w, every, best){
+  const town = new Set();
+  w.forEach((x, i) => { if(TOWNS.has(x.x)) town.add(i); if(w[i + 1] && TOWNS.has(x.x + ' ' + w[i + 1].x)) town.add(i).add(i + 1); });
+  for(const r of ROWS){
+    const p = sound(r), mine = [];
+    let here = 0, away = 0, hit = 0, size = 0;
+    w.forEach((x, i) => {
+      const a = Math.max(like(x, p.n), like(x, p.two.filter(y => Math.abs(y.x.length - x.x.length) < 3))), c = like(x, p.city);
+      if(c >= 0.7 && c >= a && (x.x.length > 2 || c === 1) && (i || town.has(i))) here = 1;          // KA of NEEM KA THANA too
+      else if(town.has(i) && a < 0.7) away = 1;
+      else{ hit += a * x.x.length; size += x.x.length; mine.push(x); }
+    });
+    if(!size || (size < 3 && mine.map(x => x.x).join('') !== p.same)) continue;             // A B, G K: only the very same letters
+    const plus = (here ? 0.08 : 0) - (away ? 0.2 : 0);
+    if(0.65 * hit / size + 0.35 + plus < 0.72) continue;
+    const two = mine.slice(1).map((x, i) => word(mine[i].x + x.x));
+    const back = p.n.reduce((a, x) => a + x.x.length * Math.max(like(x, mine), like(x, two)), 0) / p.size;      // is the rest of their name typed too?
+    const s = 0.65 * hit / size + 0.35 * back + plus;
+    if(s >= 0.72) best.set(r, Math.max(best.get(r) || 0, s + 0.06 * every.reduce((a, x) => a + like(x, p.all), 0) / every.length));
+  }
+}
+function search(raw){
+  const q = latin(up(raw));
+  if(q.length < 2) return null;
+  const letters = /[A-Za-z]/.test(q), full = letters && q.match(/(?:\+?91[ -]*|\b0)?[6-9](?:[ -]?\d){9}\b/), digits = tenDigit(full ? full[0] : q);
+  if(full || (!letters && digits.length >= 3)){
+    const has = d => ROWS.filter(r => r.m.some(n => n.indexOf(d) >= 0)), short = digits.replace(/^(0+|91)/, '');
+    let needle = digits, hits = has(digits);
+    if(!hits.length && digits.length < 10 && short !== digits && short.length > 2) hits = has(needle = short);      // 0 98... and 91 98..., half typed
+    if(!hits.length) hits = ROWS.filter(r => !r.m.length && (r.lm || '').replace(/\D/g, '').indexOf(digits) >= 0);  // a foreign number, a landline
+    if(!letters || hits.length) return {mode: 'mobile', needle, hits, near: []};
+  }
+  const name = full ? up(q.replace(full[0], ' ').replace(/\b(MOB(ILE)?|PHONE|CONTACT|NUMBER|NO|CITY)\b/gi, ' ')) : q;
+  const k = keyFor(name), w = name.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean), starts = [], inside = [], words = [], bycity = [];
+  if(!k) return null;
+  for(const r of ROWS){
+    const p = (r._k || (r._k = keyFor(r.n))).indexOf(k);
+    if(p === 0) starts.push(r);
+    else if(p > 0) inside.push(r);
+    else if((r._t || (r._t = keyFor(r.c) || '-')).indexOf(k) === 0) bycity.push(r);
+    else if(w.length > 1){                                          // the name and the city typed together, in any order
+      const own = r._o || (r._o = (r.n + ' ' + r.c + ' ' + r.s).toUpperCase().split(/[^A-Z0-9]+/));
+      if(w.every(x => x.length < 3 ? own.includes(x) : r._k.indexOf(x) >= 0 || own.some(y => y.indexOf(x) === 0))) words.push(r);
+    }
+  }
+  const whole = starts.length + inside.length + bycity.length, hits = starts.concat(inside, words, bycity), p = plain(name);
+  if(!hits.length && p.length > 3) for(const r of ROWS) if(plain(r.c).indexOf(p) === 0) hits.push(r);                    // a city by its sound: UDEYPUR
+  return {mode: 'name', needle: whole ? name : w.filter(x => x.length > 2), hits,
+          near: hits.length > 3 ? [] : near(name).filter(r => !hits.includes(r)).slice(0, hits.length ? 4 : 8)};
+}
+// whatever is typed above becomes the new customer, word for word; a number alone still needs a name
+function typedNew(){
+  const q = up($q.value).toUpperCase(), l = latin(q), no = tenDigit(l);
+  if((l.match(/[A-Z]/g) || []).length > 2) return {name: q, mob: ''};
+  return /^[6-9]\d{9}$/.test(no) ? {name: '', mob: no} : null;
+}
+function newBtn(found){
+  const n = typedNew();
+  return (n && !(n.mob && found) ? '<button class="newbtn plus' + (found ? '' : ' now') + '" id="newbtn"><b>+ FIRST VISIT NEW CUSTOMER</b>' + esc(n.name || n.mob) + '</button>' : '') +
+    '<div class="newrow">' + (LISTS.qr ? '<button class="newbtn led" id="newled"><b>CREATE<br>NEW LEDGER</b></button>' : '') +
+    '<button class="newbtn tra" id="newtra"><b>NEW TRANSPORT</b>GST or NO GST</button></div>';
+}
+let META = '';
+function silent(){                                                 // has Tally not answered the PC for ten minutes?
+  const m = /^(\d\d):(\d\d)$/.exec(AT), d = new Date(), t = m && (d.getHours() * 60 + d.getMinutes() - m[1] * 60 - m[2] + 1440) % 1440;
+  return m ? t > 10 && t < 1430 : AT.length > 5;
+}
+function metaLine(){
+  $meta.textContent = (META || ROWS.length + ' parties') + (silent() ? ' \u00b7 Tally has not answered since ' + AT + ', newer ledgers are missing' : META ? '' : ' \u00b7 live ' + AT);
+}
+function row(r, i, byName, byNo){
+  return '<div class="row" data-i="' + i + '"><div class="nm">' + hl(r.n, byName) + '</div>' +
+    '<div class="sub">' + (isClosed(r.n) ? '<span class="closed">CLOSED</span>' : '') +
+      (r.c ? '<span class="city">' + hl(r.c, byName) + '</span>' : '<span class="none">city not filled</span>') +
+      (agent(r) ? '<span class="agent">' + esc(agent(r)) + '</span>' : '') + (r.s ? '<span>' + esc(r.s) + '</span>' : '') + '</div>' +
+    (r.t ? '<div class="sub">' + trTag(r.t) + '</div>' : '') +
+    (r.m.length ? '<div class="mob">' + r.m.map(n => '<span>' + hl(n, byNo) + '</span>').join('') + '</div>'
+                : '<div class="mob none">' + (r.lm ? 'in Tally: ' + esc(r.lm) : 'no mobile in Tally') + '</div>') + '</div>';
+}
+function draw(){
+  if(!OPEN) return;
+  const res = search($q.value);
+  if(!res){
+    META = '';
+    $list.innerHTML = '<div class="hint">Type a party name, city or mobile number.<br>Not in the list? <b>+ FIRST VISIT NEW CUSTOMER</b><br>comes up right here.</div>' + newBtn(0);
+    metaLine();
+    return wire([]);
+  }
+  const n = Math.min(res.hits.length, 60), hits = res.hits.slice(0, 60).concat(res.near), byNo = res.mode === 'mobile' ? res.needle : '', byName = byNo ? '' : res.needle;
+  META = res.hits.length + ' found' + (res.hits.length > 60 ? ' (showing 60)' : '') + (byNo ? ' \u00b7 by mobile' : '') + (res.near.length ? ' \u00b7 ' + res.near.length + ' similar' : '');
+  metaLine();
+  $list.innerHTML = (n ? '' : '<div class="hint none">' + (byNo ? 'This number is not on any party in Tally.' :
+      res.near.length ? 'Not in Tally by this spelling.<br>Is it one of these?' : 'Not in Tally by this name.<br>The mobile number may still find it.') + '</div>') +
+    hits.map((r, i) => (n && i === n ? '<div class="hint">These sound the same:</div>' : '') + row(r, i, byName, byNo)).join('') + newBtn(n);
+  wire(hits);
+}
+function trTag(t){ return agentTransport(t) ? '<span class="atr">AGENT\u2019S TRANSPORT</span>' : '<span class="tr">' + esc(t) + '</span>'; }
+function wire(hits){
+  if($('newbtn')) $('newbtn').onclick = () => { const n = typedNew(); if(n) openNew(n); };
+  $('newtra').onclick = openTr;
+  if($('newled')) $('newled').onclick = () => { location.href = LISTS.qr; };
+  for(const el of $list.querySelectorAll('.row')) el.onclick = () => openPick(hits[+el.dataset.i]);
+}
+let timer = null, typedAt = 0;
+$q.addEventListener('input', () => {
+  typedAt = Date.now(); clearTimeout(timer);
+  timer = setTimeout(() => { scrollTo(0, 0); draw(); }, 60);
+  const n = NEW && NEW.name && !BUSY && typedNew();                 // he corrects the name up here while the sheet is open
+  if(n && n.name){ NEW = n; newHead(); build(); }
+});
+$q.addEventListener('focus', () => { if($q.value) $q.select(); });
+
+// ---------------------------------------------------------------- the slip
+const F = {name: $('f_name'), haste: $('f_haste'), by: $('f_by')};
+const $hastebox = $('hastebox'), $htog = $('htog'), $etog = $('etog'), $need = $('need'), $say = $('ssay');
+const GOING = new Set();                                           // parties whose SEND is still on its way
+let PICK = null, NEW = null, BUSY = false, ASKED = 0, SLIP = 0;    // a party of Tally, or a first visit {name, mob}; SLIP counts the openings
+
+function slipHead(){
+  $('sname').innerHTML = esc(PICK.n);
+  $('ssub').innerHTML = (isClosed(PICK.n) ? '<span class="closed">CLOSED - do not bill</span>' : '') +
+    (PICK.c ? '<span class="city">' + esc(PICK.c) + '</span>' : '<span class="none">city not filled</span>') +
+    (agent(PICK) ? '<span class="agent">' + esc(agent(PICK)) + '</span>' : '') + (PICK.t ? trTag(PICK.t) : '') +
+    (PICK.m.length ? '<span>' + esc(PICK.m[0]) + '</span>' : '');
+}
+function openPick(r){
+  PICK = r; NEW = null;
+  $('newfields').style.display = 'none';
+  slipHead();
+  show(isSurat(r.c));
+  if(hint()) F.haste.focus();
+}
+function hint(){
+  const on = !!PICK && isSurat(PICK.c) && agentTransport(PICK.t);
+  if(on) $need.textContent = 'Goods go on the agent\u2019s own transport \u2014 write the HASTE name.';
+  $need.classList.toggle('on', on);
+  return on;
+}
+function newHead(){ $('sname').innerHTML = esc(NEW.name || NEW.mob) + ' <span class="tagnew">NEW CUSTOMER</span>'; }
+function openNew(n){                                                // the next and only question is BY
+  PICK = null; NEW = n;
+  $('newfields').style.display = n.name ? 'none' : '';
+  F.name.value = '';
+  newHead();
+  $('ssub').innerHTML = '';
+  show(false);
+  (n.name ? F.by : F.name).focus();                                 // at once: an iPhone opens the keyboard only inside the tap itself
+}
+function show(haste){
+  closeEdit(); closeTr();
+  $need.classList.remove('on');
+  F.haste.value = ''; F.by.value = ''; ASKED = 0; SLIP++;
+  BUSY = false; $('e_back').disabled = false; $('e_save').classList.remove('wait');        // the last party may still be on its way: this one is free
+  setHaste(haste);
+  $slip.classList.add('on'); $slip.scrollTop = 0;
+}
+function setHaste(on){
+  $hastebox.style.display = on ? '' : 'none';
+  $htog.classList.toggle('on', !!on);
+  if(!on) F.haste.value = '';
+  build();
+}
+$htog.onclick = () => {
+  const on = $hastebox.style.display === 'none';
+  setHaste(on);
+  if(on) F.haste.focus();
+};
+function closeSlip(){ $slip.classList.remove('on'); $editbox.classList.remove('on'); PICK = NEW = null; WAS = {}; BUSY = false; SLIP++; }
+$('sclose').onclick = closeSlip;
+
+function slipText(){
+  const out = [], h = haste(), b = up(F.by.value).toUpperCase();
+  if(NEW){
+    const name = NEW.name || up(F.name.value).toUpperCase();
+    if(name.length < 3) return '';
+    out.push(name);
+    if(NEW.mob) out.push(NEW.mob);
+    out.push('NEW CUSTOMER');
+  }else if(PICK) out.push(up(PICK.n) + (PICK.c ? ' , ' + PICK.c : ''));
+  else return '';
+  if(h) out.push('HASTE ' + h);
+  if(b) out.push('BY ' + b);
+  return out.join('\n');
+}
+function haste(){ return $hastebox.style.display === 'none' ? '' : up(F.haste.value).toUpperCase(); }
+function build(){
+  const ed = EDITING(), t = ed ? '' : slipText();
+  $etog.style.display = PICK && !BUSY ? '' : 'none';
+  $htog.style.display = $('hbrow').style.display = $('ssub').style.display = ed ? 'none' : '';
+  $('b_send').style.display = ed ? 'none' : ''; $('b_edit').style.display = ed ? '' : 'none';
+  if(BUSY) return;
+  say($say, '', '');
+  $('copy').textContent = 'COPY'; $('copy').classList.remove('done');
+  $('send').textContent = 'SEND'; $('send').className = 'big';
+  $('copy').disabled = $('send').disabled = !t;
+  if(ed) return editLook();
+  $out.style.display = '';
+  $out.textContent = t || 'write the party name';
+}
+for(const k in F) F[k].addEventListener('input', build);
+let nameT = null;
+F.name.addEventListener('input', () => { clearTimeout(nameT); nameT = setTimeout(() => {          // the name behind a new number: do we know it?
+  if(!NEW) return;
+  const r = up(F.name.value).length > 3 && search(F.name.value), t = r ? r.hits.concat(r.near).slice(0, 4) : [];
+  $need.textContent = t.length ? 'In Tally already? ' + t.map(x => up(x.n) + (x.c ? ' , ' + x.c : '')).join(' \u00b7 ') : '';
+  $need.classList.toggle('on', !!t.length);
+}, 200); });
+
+async function putOnClipboard(t){
+  try{ await navigator.clipboard.writeText(t); return true; }catch(e){}
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  }catch(e){ return false; }
+}
+$('copy').onclick = async () => {
+  const t = slipText();
+  if(t && await putOnClipboard(t)){ $('copy').textContent = 'COPIED \u2713'; $('copy').classList.add('done'); }
+  else $('copy').textContent = 'hold the text to copy';
+};
+
+// SEND: straight into the DAILY CUSTOMER group, no Telegram screen in between
+$('send').onclick = async function go(){
+  if(BUSY || !slipText()) return;
+  const mine = SLIP, typed = $q.value;
+  if(!meGet()) return meShow(() => { if(mine === SLIP) go(); });
+  if(NEW && !up(F.by.value) && ASKED && Date.now() - ASKED < 800) return;                   // the second half of a double tap is no answer
+  if(NEW && !up(F.by.value) && !ASKED){
+    ASKED = Date.now(); F.by.focus();
+    return say($say, 'ask', 'BY \u2014 who is showing? Write the name, or press SEND again to send it without.');
+  }
+  const data = {haste: haste(), by: up(F.by.value)};
+  if(NEW) data.new = {name: NEW.name || up(F.name.value), mob: NEW.mob};
+  else data.party = PICK.n;
+  const whom = up(NEW ? data.new.name : PICK.n).toUpperCase();
+  if(GOING.has(whom)) return say($say, 'ask', 'This one is still on its way. Wait for the answer.');
+  GOING.add(whom);
+  BUSY = true; build();
+  $('send').textContent = 'SENDING\u2026'; $('send').classList.add('wait'); $('send').disabled = $('copy').disabled = true;
+  const a = await press('send', data);
+  GOING.delete(whom);
+  const here = mine === SLIP;                                       // still the same slip, not closed and not another party
+  if(here) BUSY = false;
+  if(a.state === 'ok'){
+    if(here) closeSlip();
+    else if(PICK && !BUSY && !EDITING() && up(PICK.n).toUpperCase() === whom) build();     // "still on its way" is over
+    if(data.new && $q.value === typed){ $q.value = ''; draw(); }                       // sent: ready for the next one
+    return toast('SENT \u2713  ' + whom + ' ' + a.say.replace(/^Sent /, ''));
+  }
+  if(!here){ if(PICK && !BUSY && !EDITING() && up(PICK.n).toUpperCase() === whom) build(); return toast(whom + ': ' + a.say, 1); }
+  build();
+  say($say, a.state === 'no' ? 'no' : 'ask', esc(a.say));
+};
+
+// ---------------------------------------------------------------- EDIT
+const $editbox = $('editbox');
+const EF = [['NAME', 'e_name'], ['BROKER', 'e_broker'], ['TRANSPORT', 'e_transport'], ['DESTINATION', 'e_destination'],
+            ['MOBILE', 'e_mobile'], ['ADDRESS', 'e_address'], ['PIN', 'e_pin'], ['STATE', 'e_state']];
+const E = {}; for(const [k, id] of EF) E[k] = $(id);
+let WAS = {}, SURE = 0;                                             // SURE = when he was asked "Change this in Tally?"
+function EDITING(){ return $editbox.classList.contains('on'); }
+function openEdit(){
+  if(!PICK || BUSY) return;
+  if(!CAN.edit) return say($say, 'ask', 'EDIT is stopped until one ledger is checked in Tally. The owner has been told.');
+  PICK = ROWS.find(x => x.n === PICK.n) || PICK; slipHead();
+  // BROKER = the ledger's own Tally group, the one we pick in Tally itself
+  WAS = {NAME: PICK.n, BROKER: PICK.g || '', ADDRESS: (PICK.d || '').split(' | ').join('\n'), STATE: PICK.s || '', PIN: PICK.p || '',
+         TRANSPORT: PICK.t || '', DESTINATION: PICK.c || '', MOBILE: PICK.lm || ''};
+  for(const k in WAS) E[k].value = WAS[k];
+  E.ADDRESS.style.height = '';
+  $editbox.classList.add('on'); $etog.textContent = 'EDIT \u00d7';
+  $need.classList.remove('on');
+  SURE = 0; build(); $slip.scrollTop = 0;
+}
+function closeEdit(){ if(PICK) slipHead(); $editbox.classList.remove('on'); $etog.textContent = 'EDIT'; WAS = {}; SURE = 0; }
+$etog.onclick = () => { if(EDITING()){ closeEdit(); hint(); build(); } else openEdit(); };
+const lines = s => (s || '').split(/\r?\n/).map(up).filter(Boolean);
+function value(k){ return k === 'ADDRESS' ? lines(E[k].value).join(' | ').toUpperCase() : k === 'STATE' || k === 'BROKER' ? up(E[k].value) : up(E[k].value).toUpperCase(); }
+function before(k){ return k === 'ADDRESS' ? lines(WAS[k]).join(' | ') : up(WAS[k]); }
+// only what he really changed: a line that is not sent is a line Tally keeps
+function changed(){ return EF.map(e => e[0]).filter(k => value(k).toUpperCase() !== before(k).toUpperCase()); }
+function wrong(ch){
+  for(const k of ch){
+    const v = value(k);
+    if(!v) return k + ' cannot be left empty.';
+    if(k === 'MOBILE' && !v.split(/\s*[,\/;]\s*/).filter(Boolean).every(x => /^[6-9]\d{9}$/.test(tenDigit(x)))) return 'A mobile number has 10 digits. Put a comma between two numbers.';
+    if(k === 'PIN' && !/^[1-9]\d{5}$/.test(v)) return 'A PIN code has 6 digits.';
+    if((k === 'DESTINATION' || k === 'TRANSPORT' || k === 'BROKER') && /['\u2019]/.test(v)) return k + ' with an apostrophe has to be set by hand inside Tally.';
+  }
+  return '';
+}
+function editLook(){
+  const ch = changed(), bad = wrong(ch);
+  $out.style.display = ch.length && !SURE ? 'none' : ch.length ? 'none' : '';
+  $out.textContent = 'change something above';
+  $('e_save').disabled = !ch.length || !!bad;
+  $('e_save').textContent = SURE ? 'YES, SAVE IN TALLY' : 'SAVE';
+  $('e_back').textContent = SURE ? 'NO, BACK' : 'BACK';
+  for(const k in E) E[k].disabled = SURE;
+  if(bad) say($say, 'no', esc(bad));
+  else if(SURE) say($say, 'ask', '<b>Change this in Tally?</b>' + ch.map(k => esc(k) + ': ' + esc(before(k) || '-') + ' \u2192 ' + esc(value(k))).join('<br>'));
+}
+for(const k in E) E[k].addEventListener('input', () => { SURE = 0; build(); });
+$('e_back').onclick = () => { if(SURE){ SURE = 0; build(); } else { closeEdit(); hint(); build(); } };
+$('e_save').onclick = async function go(){
+  const ch = changed();
+  if(BUSY || !ch.length || wrong(ch)) return;
+  const slip = SLIP;
+  if(!meGet()) return meShow(() => { if(slip === SLIP) go(); });
+  if(!SURE){ SURE = Date.now(); build(); $slip.scrollTop = $slip.scrollHeight; return; }
+  if(Date.now() - SURE < 800) return;                               // a double tap is not a yes
+  const was = {}, want = {}, mine = PICK;
+  for(const k of ch){ was[k] = before(k); want[k] = value(k); }
+  BUSY = true; build();
+  $('e_save').textContent = 'SAVING\u2026'; $('e_save').disabled = $('e_back').disabled = true; $('e_save').classList.add('wait');
+  const a = await press('edit', {party: PICK.n, was, want}, 100000);
+  const here = slip === SLIP;
+  if(here){ BUSY = false; $('e_back').disabled = false; $('e_save').classList.remove('wait'); }
+  if(a.state === 'ok'){
+    const i = ROWS.findIndex(x => x.n === mine.n); if(i >= 0 && a.row) ROWS[i] = a.row;
+    draw(); toast('SAVED \u2713  ' + up((a.row || mine).n) + '. ' + (a.say || '').replace(/^Saved in Tally\. /, ''));
+    if(here){
+      PICK = a.row || PICK; closeEdit(); hint();
+      if(isSurat(PICK.c) !== isSurat(mine.c)) setHaste(isSurat(PICK.c)); else build();
+      const more = (a.tell || []).filter(x => !ch.includes(x[0]));  // what moved along with it: the state with a PIN
+      if(more.length) say($say, 'ok', '<b>Saved. This changed with it:</b>' + more.map(x => esc(x[0]) + ': ' + esc(x[1] || '-') + ' \u2192 ' + esc(x[2])).join('<br>'));
+    }
+    return;
+  }
+  if(!here) return toast(up(mine.n) + ': ' + a.say, 1);
+  SURE = 0; build();
+  say($say, a.state === 'no' ? 'no' : 'ask', esc(a.say));
+};
+
+// ---------------------------------------------------------------- picking from Tally's own lists
+// iOS Safari shows no dropdown for a datalist, so this is our own
+const $pick = $('pick'), $pq = $('pq'), $plist = $('plist');
+let pickFor = null;
+function sounds(q, all){                                            // SHREE BALAJI = SHRI BALAJI, NAVATA TRANSPORT = NAVATA ROAD TRANSPORT
+  const a = split(plain(q)).map(word);
+  return !a.length ? [] : all.filter(v => {
+    const b = split(plain(v)).map(word), few = a.length <= b.length ? a : b, more = few === a ? b : a;
+    return few.length && few.every(x => like(x, more) >= 0.75);
+  });
+}
+function drawPick(){
+  const typed = up(latin($pq.value)), q = keyFor(typed), all = LISTS[pickFor.dataset.list] || [];
+  let hits = q ? all.filter(v => keyFor(v).indexOf(q) >= 0) : all;
+  if(q) hits = hits.filter(v => keyFor(v).indexOf(q) === 0).concat(hits.filter(v => keyFor(v).indexOf(q) > 0));
+  if(q && !hits.length) hits = sounds(typed, all);
+  const free = pickFor.dataset.list === 'ds';                       // only a city may be new
+  $('ptitle').textContent = hits.length + ' of ' + all.length + (hits.length > 300 ? ' \u00b7 type to find' : '');
+  $plist.innerHTML = (free && q.length > 1 && !all.some(v => keyFor(v) === q)
+      ? '<div class="use" data-v="' + esc(typed.toUpperCase()) + '">use \u201c' + esc(typed.toUpperCase()) + '\u201d (new city)</div>' : '') +
+    (hits.slice(0, 300).map(v => '<div data-v="' + esc(v) + '">' + esc(v) + '</div>').join('') ||
+     (free ? '' : '<div>not in Tally' + (pickFor.dataset.list === 'tr' ? ' \u2014 make it with NEW TRANSPORT first' : '') + '</div>'));
+}
+$plist.onclick = ev => {
+  const el = ev.target.closest('[data-v]');
+  if(!el || !pickFor) return;
+  pickFor.value = el.dataset.v;
+  pickFor.dispatchEvent(new Event('input'));
+  closePick();
+};
+function closePick(){ $pick.classList.remove('on'); pickFor = null; }
+$('pclose').onclick = closePick;
+$pq.addEventListener('input', drawPick);
+for(const el of document.querySelectorAll('input.pick')) el.addEventListener('click', () => {
+  if(el.disabled || BUSY) return;
+  pickFor = el; $pq.value = ''; drawPick();
+  $pick.classList.add('on'); $plist.scrollTop = 0;
+  $pq.focus();
+});
+
+// ---------------------------------------------------------------- NEW TRANSPORT: only the GST number,
+// or NO GST and only the name
+const NOGST = 'NO GST';
+const $tr = $('tr'), T = {gst: $('t_gst'), name: $('t_name'), go: $('t_go'), info: $('t_info'), say: $('tsay')};
+let trFor = '', trBusy = false, TRS = 0;                           // TRS counts the openings, like SLIP
+function gstOk(g){                                                  // the last letter is a check digit
+  if(!/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(g)) return false;
+  const A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'; let sum = 0;
+  for(let i = 0; i < 14; i++){ const p = A.indexOf(g[i]) * (i % 2 + 1); sum += Math.floor(p / 36) + p % 36; }
+  return A[(36 - sum % 36) % 36] === g[14];
+}
+function openTr(){
+  closeSlip();
+  if(!CAN.transport) return toast('NEW TRANSPORT is stopped until one ledger is checked in Tally.', 1);
+  TRS++; T.gst.value = T.name.value = ''; trReset(); $tr.classList.add('on');
+  T.gst.focus();
+}
+function closeTr(){ $tr.classList.remove('on'); trFor = ''; trBusy = false; TRS++; }
+function trReset(){ trFor = ''; T.gst.readOnly = T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); $('t_no').classList.remove('on'); $('t_box').style.display = 'none'; T.name.value = ''; T.info.textContent = ''; T.go.disabled = true; T.go.textContent = 'CREATE TRANSPORT'; say(T.say, '', ''); }
+$('tclose').onclick = closeTr;
+function trLike(){                                                  // no number to compare: show the names that are there
+  const k = keyFor(T.name.value), all = LISTS.tr || [], same = k.length < 3 ? [] : all.filter(v => keyFor(v).indexOf(k) >= 0);
+  const t = same.length || k.length < 3 ? same : sounds(T.name.value, all);
+  T.info.textContent = t.length ? 'In Tally already: ' + t.slice(0, 4).join(' \u00b7 ') + (t.length > 4 ? ' \u2026 and ' + (t.length - 4) + ' more' : '')
+                                : 'It is created without a GST number.';
+}
+function trNoGst(on){
+  trReset();
+  T.gst.value = on ? NOGST : '';
+  if(!on) return T.gst.focus();
+  trFor = NOGST; T.gst.readOnly = true; $('t_no').classList.add('on'); $('t_box').style.display = '';
+  trLike(); T.name.focus();
+}
+$('t_no').onclick = () => { if(!trBusy) trNoGst(trFor !== NOGST); };
+T.name.addEventListener('input', () => { T.go.disabled = trBusy || up(T.name.value).length < 3; if(trFor === NOGST) trLike(); });
+T.gst.addEventListener('input', async () => {
+  if(keyFor(T.gst.value) === 'NOGST') return trNoGst(true);         // typed instead of pressed
+  const g = T.gst.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if(g === trFor) return;
+  trReset();
+  if(g.length < 15){ T.info.textContent = g.length ? g.length + ' of 15' : ''; return; }
+  if(!gstOk(g)) return say(T.say, 'no', 'This GST number has a typing mistake. Check it once more.');
+  trFor = g;
+  T.info.textContent = 'Getting the name from GST\u2026';
+  const a = await press('gst', {gstin: g}, 60000);
+  if(trFor !== g || !$tr.classList.contains('on')) return;          // he typed on meanwhile
+  T.info.textContent = '';
+  if(a.state !== 'ok'){ trFor = ''; T.go.textContent = 'TRY AGAIN'; T.go.disabled = false; return say(T.say, 'no', esc(a.state === 'unsure' ? 'No answer. Press TRY AGAIN.' : a.say)); }
+  if(a.have) return say(T.say, 'ok', '<b>Already in Tally</b>' + esc(a.have));
+  if(a.dead) return say(T.say, 'no', 'This GST number is ' + esc(a.status.toUpperCase()) + '. It cannot be used.');
+  $('t_box').style.display = '';
+  T.name.value = a.name || '';
+  T.info.textContent = [a.legal && a.legal !== a.name ? 'Owner: ' + a.legal : '', a.city, a.place, a.status].filter(Boolean).join(' \u00b7 ');
+  if(a.miss) say(T.say, 'ask', a.miss === 'notfound' ? 'The GST site does not know this number. Check it, then write the name yourself.'
+                                                     : 'The GST site did not answer. Write the name yourself.');
+  T.go.disabled = up(T.name.value).length < 3;
+  if(!a.name) T.name.focus();
+});
+T.go.onclick = async function go(){
+  if(!trFor && !trBusy) return T.gst.dispatchEvent(new Event('input'));       // TRY AGAIN: the name was not found out
+  const g = trFor, name = up(T.name.value).toUpperCase();
+  if(trBusy || !g || name.length < 3) return;
+  const turn = TRS;
+  if(!meGet()) return meShow(() => { if(turn === TRS) go(); });
+  trBusy = true; T.go.disabled = true; T.go.classList.add('wait'); T.go.textContent = 'CREATING\u2026'; T.gst.disabled = T.name.disabled = true;
+  say(T.say, '', '');
+  const a = await press('transport', {gstin: g, name}, 100000);
+  const here = turn === TRS;
+  if(here){ trBusy = false; T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); }
+  if(a.state === 'ok'){ if(here) closeTr(); return toast(a.already ? a.say : 'CREATED \u2713  ' + a.name); }
+  if(!here) return toast(name + ': ' + a.say, 1);
+  T.go.textContent = 'CREATE TRANSPORT'; T.go.disabled = false;
+  say(T.say, a.state === 'no' ? 'no' : 'ask', esc(a.say));
+};
+
+// ---------------------------------------------------------------- the keyboard
+const VIEW = window.visualViewport;
+function lift(){                                                   // open keyboard (not a zoomed page): the sheets stand on top of it
+  const open = VIEW.scale < 1.05 && innerHeight - VIEW.height > 90, css = document.documentElement.style;
+  css.setProperty('--kb', (open ? Math.max(0, Math.round(innerHeight - VIEW.height - VIEW.offsetTop)) : 0) + 'px');
+  css.setProperty('--see', open ? Math.round(VIEW.height - 8) + 'px' : '88vh');
+}
+if(VIEW){ VIEW.addEventListener('resize', lift); VIEW.addEventListener('scroll', lift); }
+document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });    // "done" puts it away
+
+// ---------------------------------------------------------------- the phone's own Back closes what lies on top, not the link
+let step = false;
+const sheet = () => [$pick, $me, $tr, $slip].find(x => x.classList.contains('on'));
+function hold(){ if(!step && sheet()){ step = true; history.pushState(1, ''); } }
+addEventListener('click', hold);                                   // every sheet is opened by a tap
+addEventListener('popstate', () => {
+  step = false;
+  if($gate.classList.contains('on')) return;                        // behind the closed door nothing is thrown away
+  const t = sheet();
+  if(t === $pick) closePick();
+  else if(t === $me) $('mclose').onclick();
+  else if(t === $tr) closeTr();
+  else if(t && EDITING() && !BUSY) $('e_back').onclick();
+  else if(t) closeSlip();
+  hold();
+});
+
+// ---------------------------------------------------------------- a newer page
+async function newest(){                                           // a phone that keeps the page open for days takes the new one by itself
+  const idle = () => (!$q.value || Date.now() - typedAt > 600000) && !sheet() && !WAITING.size;
+  if(!idle()) return;
+  try{
+    const r = await fetch(location.pathname, {method: 'HEAD', cache: 'no-cache'}), d = Date.parse(r.headers.get('last-modified'));
+    if(r.ok && d > Date.parse(document.lastModified) + 1000 && stored('sessionStorage', 'pb_new') !== String(d) && idle()){
+      store('sessionStorage', 'pb_new', String(d)); store('sessionStorage', 'pb_q', $q.value); location.reload();
+    }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', () => { if(!document.hidden) newest(); });
+setInterval(() => { if(!document.hidden) newest(); }, 600000);
+
+// ---------------------------------------------------------------- start
+async function start(){
+  if(!(await openKey())) return shut('key');
+  PASS = stored('sessionStorage', 'pb_p');
+  $q.value = stored('sessionStorage', 'pb_q') || $q.value; store('sessionStorage', 'pb_q', null);        // the search from before a newer page came
+  gate('look');
+  syncing = false;
+  sync(true);
+}
+addEventListener('hashchange', () => { if(/k=[0-9a-fA-F]{64}/.test(location.hash)) location.reload(); });
+start();
+</script>
+</body>
+</html>
