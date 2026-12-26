@@ -93,11 +93,10 @@
        font-size:17px;font-weight:700;cursor:pointer}
   .big:disabled{opacity:.45}
   .big.wait:disabled{opacity:1}
-  #copy,.gold{background:#ffd84d;color:#1d0b3d}
+  .gold{background:#ffd84d;color:#1d0b3d}
   #send,.blue{background:#29a4e8;color:#fff}
   .green{background:#7dffb0;color:#1d0b3d}
   .plain{background:#3d1d6e;color:#fff}
-  #copy.done{background:#7dffb0}
   #out{margin-top:9px;font-size:13.5px;color:#fff;white-space:pre-wrap;
        background:#2b1055;border-radius:10px;padding:9px 11px;line-height:1.5}
   .pick{background:#fff;color:#111;position:relative}
@@ -134,11 +133,14 @@
   #gate .how{font-size:13.5px;color:#c0b3e8;text-align:left}
   #gate .big{flex:none;width:100%;max-width:340px;margin-top:4px}
   #gate input{width:100%;max-width:340px;padding:14px;font-size:16px;border:0;border-radius:11px;margin-bottom:10px}
-  #toast{position:fixed;left:14px;right:14px;top:calc(12px + env(safe-area-inset-top));z-index:95;background:#7dffb0;
-         color:#1d0b3d;font-size:16px;font-weight:700;border-radius:12px;padding:14px 16px;display:none;
-         box-shadow:0 6px 20px rgba(0,0,0,.45);text-align:center}
-  #toast.on{display:block;white-space:pre-line}
-  #toast.bad{background:#ffd9d6;color:#7a0000;cursor:pointer}
+  /* good news: one slim line over the title, never over the search box - he is typing the next party already; a tap goes through it */
+  #toast{position:fixed;left:14px;right:14px;top:calc(5px + env(safe-area-inset-top));z-index:95;background:#7dffb0;
+         color:#1d0b3d;font-size:14px;font-weight:700;border-radius:10px;padding:7px 12px;display:none;
+         box-shadow:0 4px 14px rgba(0,0,0,.45);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+  #toast.on{display:block}
+  /* bad news: large, every line of it, until he taps it */
+  #toast.bad{top:calc(12px + env(safe-area-inset-top));background:#ffd9d6;color:#7a0000;cursor:pointer;font-size:16px;border-radius:12px;
+             padding:14px 16px;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:pre-line;overflow:visible;pointer-events:auto}
   #toast.bad::after{content:'tap here to close';display:block;font-size:12px;font-weight:400;margin-top:5px}
   #me,#tr{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:70;background:#1d0b3d;
       border-top:2px solid #ffd84d;border-radius:16px 16px 0 0;display:none;
@@ -255,7 +257,6 @@
   <div id="out"></div>
   <div class="say" id="ssay"></div>
   <div class="btns" id="b_send">
-    <button class="big" id="copy">COPY</button>
     <button class="big" id="send">SEND</button>
   </div>
   <div class="btns" id="b_edit" style="display:none">
@@ -1129,7 +1130,7 @@ $q.addEventListener('focus', () => { if($q.value) $q.select(); });
 const F = {name: $('f_name'), haste: $('f_haste'), by: $('f_by')};
 const $hastebox = $('hastebox'), $htog = $('htog'), $etog = $('etog'), $need = $('need'), $say = $('ssay');
 const GOING = new Set();                                           // parties whose SEND is still on its way
-let PICK = null, NEW = null, BUSY = false, ASKED = 0, SLIP = 0, SHOWN = 0;      // a party of Tally, or a first visit {name, mob}; SLIP counts the openings, SHOWN = when
+let PICK = null, NEW = null, BUSY = false, SLIP = 0, SHOWN = 0;      // a party of Tally, or a first visit {name, mob}; SLIP counts the openings, SHOWN = when
 
 function slipHead(){
   $('sname').innerHTML = esc(PICK.n);
@@ -1164,7 +1165,7 @@ function openNew(n){                                                // the next 
 function show(haste){
   closeEdit(); closeTr();
   $need.classList.remove('on');
-  F.haste.value = ''; F.by.value = ''; ASKED = 0; SLIP++; SHOWN = Date.now();
+  F.haste.value = ''; F.by.value = ''; SLIP++; SHOWN = Date.now();
   BUSY = false; $('e_back').disabled = false; $('e_save').classList.remove('wait');        // the last party may still be on its way: this one is free
   setHaste(haste);
   $slip.classList.add('on'); $slip.scrollTop = 0;
@@ -1205,9 +1206,7 @@ function build(){
   $('b_send').style.display = ed ? 'none' : ''; $('b_edit').style.display = ed ? '' : 'none';
   if(BUSY) return;
   say($say, '', '');
-  $('copy').textContent = 'COPY'; $('copy').classList.remove('done');
-  $('send').textContent = 'SEND'; $('send').className = 'big';
-  $('copy').disabled = $('send').disabled = !t;
+  $('send').disabled = !t;
   if(ed) return editLook();
   $out.style.display = '';
   $out.textContent = t || 'write the party name';
@@ -1221,52 +1220,32 @@ F.name.addEventListener('input', () => { clearTimeout(nameT); nameT = setTimeout
   $need.classList.toggle('on', !!t.length);
 }, 200); });
 
-async function putOnClipboard(t){
-  try{ await navigator.clipboard.writeText(t); return true; }catch(e){}
-  try{
-    const ta = document.createElement('textarea');
-    ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select();
-    const ok = document.execCommand('copy'); ta.remove(); return ok;
-  }catch(e){ return false; }
+// SEND: straight into the DAILY CUSTOMER group. Nothing is asked and nothing comes up: he presses SEND, it goes, and the first
+// screen is back at once (owner 26-Dec). What became of it stands in the line at the top: SENT (slim, over the title, never over
+// the search box), or in red and large, with the name, what went wrong - that one stays until he taps it.
+function home(){
+  closeSlip();
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();      // the keyboard goes with it
+  $q.value = ''; scrollTo(0, 0); draw();
 }
-$('copy').onclick = async () => {
-  const t = slipText();
-  if(t && await putOnClipboard(t)){ $('copy').textContent = 'COPIED \u2713'; $('copy').classList.add('done'); }
-  else $('copy').textContent = 'hold the text to copy';
-};
-
-// SEND: straight into the DAILY CUSTOMER group, no Telegram screen in between
 $('send').onclick = async function go(){
   if(BUSY || !slipText() || Math.abs(Date.now() - SHOWN) < 500) return;      // a party tapped twice: SEND came up under his finger
-  const mine = SLIP, typed = $q.value;
+  const mine = SLIP;
   if(mustJoin()) return joinShow(() => { if(mine === SLIP && !EDITING()) go(); });
-  if(NEW && !up(F.by.value) && ASKED && Math.abs(Date.now() - ASKED) < 800) return;                   // the second half of a double tap is no answer
-  if(NEW && !up(F.by.value) && !ASKED){
-    ASKED = Date.now(); F.by.focus();
-    return say($say, 'ask', 'BY \u2014 who is showing? Write the name, or press SEND again to send it without.');
-  }
   const data = {haste: haste(), by: up(F.by.value)};
   if(NEW) data.new = {name: NEW.name || up(F.name.value), mob: NEW.mob};
   else data.party = PICK.n;
-  const whom = up(NEW ? data.new.name : PICK.n).toUpperCase();
+  const whom = up(NEW ? data.new.name : PICK.n).toUpperCase(), going = 'SENDING\u2026  ' + whom;
   if(GOING.has(whom)) return say($say, 'ask', 'This one is still on its way. Wait for the answer.');
   GOING.add(whom);
-  BUSY = true; build();
-  $('send').textContent = 'SENDING\u2026'; $('send').classList.add('wait'); $('send').disabled = $('copy').disabled = true;
+  BAD = BAD.filter(x => !x.startsWith(whom + ': '));                 // sent again: what stood there in red about it has been read
+  home(); toast(going);
   const a = await press('send', data);
   GOING.delete(whom);
-  const here = mine === SLIP;                                       // still the same slip, not closed and not another party
-  if(here) BUSY = false;
-  if(a.state === 'ok'){
-    if(here) closeSlip();
-    else if(PICK && !BUSY && !EDITING() && up(PICK.n).toUpperCase() === whom) build();     // "still on its way" is over
-    if(data.new && $q.value === typed){ $q.value = ''; draw(); }                       // sent: ready for the next one
-    return toast('SENT \u2713  ' + whom + ' ' + a.say.replace(/^Sent /, ''));
-  }
-  if(!here){ if(PICK && !BUSY && !EDITING() && up(PICK.n).toUpperCase() === whom) build(); return toast(whom + ': ' + a.say, 1); }
-  build();
-  say($say, a.state === 'no' ? 'no' : 'ask', esc(a.say));
+  if(PICK && !BUSY && !EDITING() && up(PICK.n).toUpperCase() === whom) build();     // he has it open again: "still on its way" is over
+  if(a.state === 'ok') return toast('SENT \u2713  ' + whom + ' ' + a.say.replace(/^Sent /, ''));
+  if(GOOD === going){ GOOD = ''; toastDraw(); }                      // never "sending" beside the news that it was not sent
+  toast(whom + ': ' + a.say, 1);
 };
 
 // ---------------------------------------------------------------- EDIT
