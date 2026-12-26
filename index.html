@@ -385,24 +385,50 @@ function inflate(src, size){
 }
 
 // ---------------------------------------------------------------- where is this phone?
+const OLD_MS = 40000;                                             // a place made longer ago than this says where the phone WAS, not where it is
+let ANEW = false;                                                  // the next look asks the phone itself, not the browser's memory (his own tap, a look that has to be sure)
 function where(){                                                 // one look, two answers: first = the first place sure to 300 m (enough for the
   let okF, noF, okB, noB;                                          // relay), best = sure to 100 m, or the best of 7.5 s
   const first = new Promise((g, b) => { okF = g; noF = b; }), fin = new Promise((g, b) => { okB = g; noB = b; });
   first.catch(() => {}); fin.catch(() => {});
   const fail = e => { noF(e); noB(e); };
   if(!navigator.geolocation){ fail({code: 1}); return {first, best: fin, stop(){}}; }
-  let best = null, id = null, over = false;
+  let best = null, id = null, over = false, old = null, live = false, stale = 0;
+  const anew = ANEW, t0 = Date.now(); ANEW = false;
   const end = () => { if(over) return; over = true; navigator.geolocation.clearWatch(id); clearTimeout(t);
-                      if(best){ okF(best); okB(best); } else fail({code: 3}); };
-  let t = setTimeout(end, 25000), met = false;                     // the question "allow location?" may still stand on the screen
+                      if(best){ okF(best); okB(best); } else fail({code: 3, stale}); };
+  // The question "allow location?" (or Android's "turn on device location?") may still stand on the screen. No word from the phone
+  // at all means just that: once he has answered, a place or a "no" comes within seconds. While the page holds nothing of the list
+  // the question may stand as long as he needs, the look door waits behind it and his answer opens the link at once; with a list
+  // in the page it may stand 25 s, then the door covers it.
+  let t = setTimeout(end, BASE ? 25000 : 300000), met = false;
+  setTimeout(() => { if(!over) allowed().then(yes => {
+    if(!yes && !met && !over && WHY === 'look') $('g_how').innerHTML = 'If the phone asks for Location, tap <b>Allow</b>.'; }); }, 1500);
+  // Half a minute and still no word: nothing may be asking at all (Location is off in the phone, or the link was opened inside
+  // Telegram or WhatsApp, where a page cannot ask). He is told; the address holds the whole link again, for "Open in Chrome".
+  setTimeout(() => { if(!met && !over && WHY === 'look'){ if(HEX) history.replaceState(history.state, '', location.pathname + '#k=' + HEX);
+    $('g_how').innerHTML = 'If the phone asks for Location, tap <b>Allow</b>.<br>Nothing to tap? Turn on <b>Location</b> in the phone, ' +
+                           'and open this link in <b>Chrome</b> or <b>Safari</b>, not inside Telegram or WhatsApp.'; } }, 25000);
   const now = () => { if(!met){ met = true; clearTimeout(t); t = setTimeout(end, 7500); } };
   id = navigator.geolocation.watchPosition(p => {
-    const c = p.coords; now();
+    const c = p.coords, at = Date.now(), age = at - p.timestamp; now();
+    // A place the phone only REMEMBERED proves nothing. An iPhone hands out its last known place first, minutes old, and the fresh
+    // one a moment later (Safari passes both on): the old one would shut out a man who has just come in, and report him to the owner
+    // as far away; and it would let in one who has just left. Old = by the time the place itself carries. A phone whose clock is
+    // wrong makes fresh places that look old: those keep coming, each as much later as the clock has moved; watched for a second
+    // and a half, they count. The same remembered place handed out again, or several remembered ones together, never do.
+    // A look that has to be fresh (anew) takes nothing made before it began: the wrong place of a moment ago must not answer again.
+    // A stamp that is plain nonsense (ten years off: a browser that stamps nothing, or counts from another year) is no stamp.
+    if(age > (anew ? at - t0 + 1000 : OLD_MS) && age < 3e11 && !live){
+      const dt = old ? at - old[1] : 0, adv = old ? p.timestamp - old[0] : 0; stale = age;
+      if(old && dt >= 1500 && Math.abs(adv - dt) < 700) live = true;
+      else{ if(!old || dt >= 1500) old = [p.timestamp, at]; return; }
+    }
     if(!best || c.accuracy <= best[2]) best = [c.latitude, c.longitude, c.accuracy];
     if(best[2] <= 300) okF(best);
     if(best[2] <= 100) end();                                      // good enough, else wait for a better one
   }, e => { if(e.code === 1){ best = null; if(!over){ over = true; navigator.geolocation.clearWatch(id); clearTimeout(t); fail(e); } }
-            else if(best || e.code === 3) end(); else now(); }, {enableHighAccuracy: true, maximumAge: 30000, timeout: 8500});
+            else if(best || e.code === 3) end(); else now(); }, {enableHighAccuracy: true, maximumAge: anew ? 0 : 30000, timeout: 8500});
   if(over) navigator.geolocation.clearWatch(id);
   return {first, best: fin, stop: end};
 }
@@ -418,7 +444,13 @@ async function ask(body, ms){
 }
 // one question to the relay; when it wants to know where the phone is, the phone looks and asks again
 async function allowed(){ try{ return (await navigator.permissions.query({name: 'geolocation'})).state === 'granted'; }catch(e){ return false; } }
-let looking = null, EARLY = 0, PLACED = false, SAID_NO = false;   // PLACED: this page has seen the phone's place once; looking again asks him nothing.  SAID_NO: he was asked and said no: never asked again by itself
+let looking = null, EARLY = 0, PLACED = false, SAID_NO = false, DOUBT = 0;   // PLACED: this page has seen the phone's place once; looking again asks him nothing.  SAID_NO: he was asked and said no: never asked again by itself
+// DOUBT: the last quiet look said "far"; the next one decides.
+// TRY: somebody opened the link (tapped it, or its icon) or pressed TRY AGAIN, and no place has answered that yet. Only such a look
+// is a try: far from the shop, the owner hears who it was. A look the page makes by itself is none: the quiet one, the door that
+// tries again, the page that comes to the front when the phone is unlocked, a tab the browser loaded again by itself.
+let TRY = (() => { try{ const e = performance.getEntriesByType('navigation')[0];
+                        return (e ? e.type : ['navigate', 'reload', 'back_forward'][performance.navigation.type]) === 'navigate'; }catch(e){ return true; } })();
 function lookAround(){
   if(!looking){ const w = looking = where(); w.best.then(() => {}, () => {}).then(() => { if(looking === w) looking = null; }); }
   return looking;
@@ -430,13 +462,23 @@ async function placed(body, ms){
   const w = lookAround(), loc = await w.first, who = await whoAmI();
   PLACED = true;
   // his name goes only with a place that is sure (to 100 m): a rough first place that looks far must never report a man who stands in the shop
-  const show = l => ask(Object.assign({loc: l}, l[2] <= 100 ? {who} : {}, body), ms);
+  // (auto: this look is the page's own, nobody opened the link or pressed a button; far away it is "he left", not "somebody tried it")
+  const show = l => ask(Object.assign({loc: l}, TRY ? {} : {auto: 1}, l[2] <= 100 ? {who} : {}, body), ms);
   let r = await show(loc);
   if(r && !r.on && (r.why === 'far' || r.why === 'vague') && loc[2] > 100){
     const b = await w.best;                                         // a rough first place proves nothing against him: the better one decides
     if(b !== loc && (b[2] < loc[2] || b[0] !== loc[0] || b[1] !== loc[1])) r = await show(b);
   }else if(r && r.p) w.stop();
+  if(r && (r.p || r.why === 'far')) TRY = false;                  // answered: in, or far. (A rough place answers nothing: the try stands.)
   return r;
+}
+// For the shop PC's log only: this phone could not show a place (Location refused, or none found). So a phone that cannot get in
+// while it stands in the shop is seen there, and not first heard of as a complaint. No name, no place; once a minute at most.
+let LOST_AT = 0;
+function lost(e){
+  if(Math.abs(Date.now() - LOST_AT) < 60000) return;
+  LOST_AT = Date.now();
+  ask({op: 'see', lost: e && e.code === 1 ? 'denied' : 'nofix', old: Math.round((e && e.stale || 0) / 1000)}, 6000);
 }
 async function knock(body, ms, quiet){
   // no pass, or one that has run out: the relay may ask where the phone is, so the look begins now (never with the question "allow location?")
@@ -446,7 +488,7 @@ async function knock(body, ms, quiet){
   if(r && r.why === 'loc'){
     if(quiet) return {on: 0, why: 'denied'};                         // Location is blocked and he was asked once: the relay was asked (the shop Wi-Fi opens it), the phone is not
     if(!OPEN && !(DOOR[WHY] && DOOR[WHY][2])) gate('look');          // a door with a button stays until the place is known
-    try{ r = await placed(body, ms); }catch(e){ if(e.code === 1) SAID_NO = true; return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
+    try{ r = await placed(body, ms); }catch(e){ if(e.code === 1) SAID_NO = true; lost(e); return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
   }
   if(r && r.p){ PASS = r.p; PASS_AT = Date.now(); store('sessionStorage', 'pb_p', PASS); }
   return r;
@@ -461,8 +503,11 @@ const DOOR = {
   far: ['NOT AT THE SHOP', 'This link works only at B.B. Synthetics, Sai Krupa Market.', 1],
   wifi: ['CONNECT TO THE SHOP WI-FI', 'This link works only on the Wi-Fi of B.B. Synthetics. Connect this phone to it; the link then opens by itself.'],
   vague: ['WHERE ARE YOU?', 'The phone is not sure enough where it is.', 1,
-          'Turn on Wi-Fi (no need to connect it) and <b>Precise Location</b> for this browser, then try again.'],
-  nofix: ['WHERE ARE YOU?', 'The phone did not find its place. Turn on Location and Wi-Fi, then try again.', 1],
+          'Turn on <b>Wi-Fi</b> (no need to connect it) and <b>Precise Location</b>, then try again.<br>' +
+          '<b>iPhone:</b> Settings \u2192 Privacy &amp; Security \u2192 Location Services \u2192 Safari Websites \u2192 Precise Location on.<br>' +
+          '<b>Android:</b> Settings \u2192 Location on. Then Apps \u2192 Chrome \u2192 Permissions \u2192 Location \u2192 Use precise location on.'],
+  nofix: ['WHERE ARE YOU?', 'The phone did not find its place. Turn on Location and Wi-Fi, then try again.', 1,
+          'Opened it inside Telegram or WhatsApp? Open it in Chrome or Safari.'],
   denied: ['ALLOW LOCATION', 'This link works only at the shop, so the phone has to show where it is.', 1,
            '<b>iPhone:</b> Settings \u2192 Privacy &amp; Security \u2192 Location Services \u2192 Safari Websites \u2192 While Using, Precise Location on.<br>' +
            '<b>Android:</b> tap the sign left of the address \u2192 Permissions \u2192 Location \u2192 Allow.<br>' +
@@ -474,7 +519,10 @@ let WHY = '';
 function gate(why, r){
   const d = DOOR[why] || DOOR.net;
   WHY = why;
-  if(why === 'denied' && HEX) history.replaceState(history.state, '', location.pathname + '#k=' + HEX);      // so "Open in Safari / Chrome" takes the whole link along
+  // "Open in Safari / Chrome" has to take the whole link along: at the doors that may send him there. At every other door the key
+  // is out of the address again (a look that waited long had put it back).
+  if((why === 'denied' || why === 'nofix') && HEX) history.replaceState(history.state, '', location.pathname + '#k=' + HEX);
+  else if(why !== 'look' && location.hash) history.replaceState(history.state, '', location.pathname);
   $('g_h').textContent = d[0];
   let p = d[1];
   if(why === 'far' && r && r.m) p += ' You are about ' + (r.m < 1000 ? Math.round(r.m / 50) * 50 + ' m' : (r.m / 1000).toFixed(r.m < 10000 ? 1 : 0) + ' km') + ' away.';
@@ -486,7 +534,7 @@ function gate(why, r){
   $gate.classList.add('on');
 }
 function shut(why, r){
-  OPEN = false; misses = 0;
+  OPEN = false; misses = 0; DOUBT = 0;
   if((why === 'net' || why === 'pc' || why === 'vague' || why === 'nofix') && (!lastReal || Date.now() - lastReal < STALE)){
     // for a while only: the door covers the page, nothing typed is lost. But only for five minutes after the relay last said "open":
     // a phone that went offline, or left while the PC was silent, keeps nothing (owner 26-Dec: nothing outside the shop)
@@ -508,9 +556,10 @@ $('g_go').onclick = async () => {
     const m = $('g_key').value.match(/([0-9a-fA-F]{64})/);
     if(!m){ $('g_p').textContent = 'That is not the full link. Copy the whole link and paste it here.'; return; }
     store('localStorage', 'pb_k', m[1]); store('sessionStorage', 'pb_k', m[1]);
-    $('g_key').value = '';
+    $('g_key').value = ''; TRY = true;
     return start();
   }
+  ANEW = TRY = true;                                              // his own tap: a try, and the phone is asked anew (a wrong place the browser kept must not answer again)
   gate('look');
   sync(true);
 };
@@ -534,12 +583,15 @@ async function sync(now){
     const quiet = (SAID_NO || WHY === 'denied') && !now && !(await allowed());
     if(OPEN && PASS_AT && Date.now() - PASS_AT > 240000 && (PLACED || await allowed())){      // still at the shop? asked quietly (never with the question "allow location?": that comes only when the pass has run out)
       PASS_AT = Date.now();
-      const again = () => { PASS_AT = Date.now() - 180000; };       // not sure this time: once more in a minute
+      const again = s => { PASS_AT = Date.now() - 240000 + s; };    // not sure this time: once more in a minute
+      if(DOUBT) ANEW = true;
       placed({op: 'see', b: BASE, v: VER, rest: 1}).then(r => {
-        if(r && r.p){ PASS = r.p; store('sessionStorage', 'pb_p', PASS); }
-        else if(r && r.why === 'far') shut(r.why, r);
-        else if(!(r && r.why === 'wifi')) again();                  // off the shop Wi-Fi under the strict lock: the look below decides, with its few seconds of patience
-      }).catch(again);
+        if(r && r.p){ PASS = r.p; store('sessionStorage', 'pb_p', PASS); DOUBT = 0; }
+        // "far" once can be ONE wrong place of the phone (a Wi-Fi box that was moved, a hotspot passing by): nobody is thrown out of
+        // his work for that. The next look, twenty seconds later and from a fresh place, decides. The pass runs out all the same.
+        else if(r && r.why === 'far'){ if(DOUBT++) shut(r.why, r); else again(20000); }
+        else if(!(r && r.why === 'wifi')) again(60000);             // off the shop Wi-Fi under the strict lock: the look below decides, with its few seconds of patience
+      }).catch(() => again(60000));
     }
     const body = {op: 'see', b: BASE, v: VER, ids: [...WAITING.keys()]};
     if(isHot()){ body.hot = 1; HOT_SENT = Date.now(); }
@@ -559,6 +611,7 @@ async function sync(now){
       return shut(r.why, r);
     }
     misses = 0; lastGood = lastReal = Date.now(); CAN = r.can || {};
+    TRY = false;                                                    // let in (by his place, or on the shop's own line): the try is answered
     const answers = async () => {                                   // what the PC says to his presses
       for(const id in (r.r || {})){
         const w = WAITING.get(id);
