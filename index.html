@@ -760,9 +760,9 @@ function meShow(then){
 }
 function meDraw(){
   const me = meGet();
-  $('whoami').innerHTML = me ? 'you are <b>' + esc(me.n) + '</b> \u00b7 ' + esc(me.m) + ' &nbsp;<u id="mechange">change</u>'
-                             : '<u id="mechange">tell us who you are</u>';
-  $('mechange').onclick = () => meShow();
+  // (a phone that is not known yet shows nothing here: owner 26-Dec, "remove 'tell us who you are'")
+  $('whoami').innerHTML = me ? 'you are <b>' + esc(me.n) + '</b> \u00b7 ' + esc(me.m) + ' &nbsp;<u id="mechange">change</u>' : '';
+  if(me) $('mechange').onclick = () => meShow();
 }
 $('mclose').onclick = () => { $me.classList.remove('on'); afterMe = null; };
 $('mesave').onclick = () => {
