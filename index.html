@@ -148,8 +148,9 @@
   #me.on,#tr.on{display:block}
   #me h2,#tr h2{margin:0 0 3px;font-size:17px;color:#ffd84d;flex:1}
   #me p{margin:0 0 4px;font-size:13px;color:#c0b3e8;line-height:1.5}
-  #mesave{width:100%;margin-top:11px;padding:15px;border:0;border-radius:12px;
-          background:#ffd84d;color:#1d0b3d;font-size:17px;font-weight:700;cursor:pointer}
+  #me ol{margin:8px 0 2px;padding:0 0 0 22px;font-size:15px;color:#fff;line-height:1.75}
+  #mesave{display:block;box-sizing:border-box;width:100%;margin-top:11px;padding:15px;border:0;border-radius:12px;
+          background:#ffd84d;color:#1d0b3d;font-size:17px;font-weight:700;cursor:pointer;text-align:center;text-decoration:none}
   #whoami{font-size:11.5px;color:#9b8fd0;padding:4px 4px 30px;text-align:center}
   #whoami u{cursor:pointer}
   .tagnew{display:inline-block;background:#ffd84d;color:#1d0b3d;font-size:11px;
@@ -177,16 +178,11 @@
 </div>
 
 <div id="me">
-  <div class="shead"><h2>Who are you?</h2><button class="x" id="mclose" aria-label="close">&times;</button></div>
-  <p>Your name and number go under everything you send or change, so the group knows who did it.</p>
-  <div class="two">
-    <div class="fld"><label>YOUR NAME</label>
-      <input id="m_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
-    <div class="fld"><label>MOBILE</label>
-      <input id="m_mob" inputmode="tel" autocomplete="off"></div>
-  </div>
+  <div class="shead"><h2>One time only: join with Telegram</h2><button class="x" id="mclose" aria-label="close">&times;</button></div>
+  <p id="m_p"></p>
+  <ol><li>Tap <b>OPEN TELEGRAM</b></li><li>There tap <b>START</b>, then <b>SHARE MY NUMBER</b></li><li>Come back to this page</li></ol>
   <div class="say no" id="msay"></div>
-  <button id="mesave">SAVE</button>
+  <a id="mesave" target="_blank" rel="noopener">OPEN TELEGRAM</a>
 </div>
 
 <div id="pick">
@@ -456,7 +452,7 @@ function lookAround(){
   return looking;
 }
 // who holds this phone, sealed: if it is far from the shop, the shop PC (and nobody else) can read who tried
-async function whoAmI(){ try{ const me = meGet(); return me ? await seal({n: me.n, m: me.m}) : undefined; }catch(e){} }
+async function whoAmI(){ try{ const me = tgGet() || meGet(); return me ? await seal({n: me.n, m: me.m}) : undefined; }catch(e){} }
 // the place, shown to the relay: the first one that is sure enough at once; a better one only when that was not enough
 async function placed(body, ms){
   const w = lookAround(), loc = await w.first, who = await whoAmI();
@@ -612,6 +608,7 @@ async function sync(now){
     }
     misses = 0; lastGood = lastReal = Date.now(); CAN = r.can || {};
     TRY = false;                                                    // let in (by his place, or on the shop's own line): the try is answered
+    joinWatch();
     const answers = async () => {                                   // what the PC says to his presses
       for(const id in (r.r || {})){
         const w = WAITING.get(id);
@@ -683,6 +680,7 @@ document.addEventListener('visibilitychange', () => {
   if(OPEN && Date.now() - lastReal > STALE) gate('look');           // long in the pocket (or long without the relay): first the relay, then the list again
   lastGood = Math.max(lastGood, Date.now() - 45000);                // the time asleep is no missing internet
   if(WHY !== 'key' && WHY !== 'wrong') sync();
+  if(PEND) joinLook();                                              // back from Telegram: has the shop PC heard of the join?
 });
 addEventListener('pageshow', e => { if(e.persisted) sync(); });
 
@@ -700,6 +698,7 @@ async function press(kind, data, ms){
     let a = await once(kind, data, ms, same, old && Date.now() - old.at < 600000 ? old.id : '');
     if(a.late && old) a = await once(kind, data, ms, same, '');     // the old number came too late, nothing was done: now with a new one
     if(!LOOSE.has(same)) keepSent(same);                            // its end is known
+    if(a.join){ store('localStorage', 'pb_tg', null); meDraw(); }   // the shop PC does not know this phone (any more): the next press leads to the join
     return a;
   }catch(e){ return {state: 'unsure', say: 'Something went wrong on this phone. Check before you press again.'}; }
   finally{ LIVE--; }
@@ -708,7 +707,8 @@ async function once(kind, data, ms, same, known){
   const id = known || hex(crypto.getRandomValues(new Uint8Array(16)));
   const loose = say => { LOOSE.set(same, {id, at: Date.now()}); return {state: 'unsure', say}; };
   LOOSE.delete(same); keepSent(same, id);
-  const z = await seal(Object.assign({id, kind, me: meGet()}, data));
+  await READY;
+  const z = await seal(Object.assign({id, kind, dev: DEV, me: meGet()}, data));
   let r, tries = 3, back = 7;
   for(;;){                                                         // the relay itself may have restarted this very second:
     r = await knock({op: 'put', id, z});                           // the PC finds it again within 15, nothing typed is lost
@@ -744,36 +744,87 @@ $('toast').onclick = () => { GOOD = ''; BAD = []; toastDraw(); };
 function say(el, kind, html){ el.className = 'say' + (html ? ' on ' + kind : ''); el.innerHTML = html || ''; }
 
 // ---------------------------------------------------------------- who is using this phone
-const $me = $('me'), M = {name: $('m_name'), mob: $('m_mob')};
-let afterMe = null;
-function meGet(){
+// Nothing is typed (owner 26-Dec: "remove 'Who are you?'; the Telegram name and number must come by themselves").
+// A page in a browser cannot see Telegram, so the phone joins with its own Telegram, one time: OPEN TELEGRAM, START, SHARE MY NUMBER.
+// The New Party bot hears that, and from then on the shop PC writes that Telegram name and number under everything this phone
+// sends or changes. While no bot hears a join (CAN.tg is not there), nothing is asked and the card goes without that line.
+// DEV is this phone's own number: made here, kept here, sent only sealed to the shop PC. Telegram and the bot see a print of it (CODE).
+const $me = $('me');
+let afterMe = null, afterAt = 0, DEV = '', CODE = '', SPARE = null, PEND = null, JOIN_AT = 0, JOIN_BUSY = false, JOIN_NO = '', TG_WAS = '';
+const codeOf = async dev => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('party bolo join 1:' + dev)))).slice(0, 32);
+const spare = async () => { const dev = hex(crypto.getRandomValues(new Uint8Array(16))); SPARE = {dev, code: await codeOf(dev)}; };      // ready before the tap that needs it
+const READY = (async () => {
+  let d = stored('localStorage', 'pb_dev');
+  if(!/^[0-9a-f]{32}$/.test(d)){ d = hex(crypto.getRandomValues(new Uint8Array(16))); store('localStorage', 'pb_dev', d); }
+  CODE = await codeOf(d); DEV = d;
+  await spare();
+})().catch(() => {});
+function meGet(){                                                   // a name typed on this phone before 26-Dec: it signs until the phone has joined
   try{ const me = JSON.parse(stored('localStorage', 'pb_me') || 'null'); return me && me.n && /^[6-9]\d{9}$/.test(me.m || '') ? me : null; }catch(e){ return null; }
 }
-function meLine(){ const me = meGet(); return me ? me.n + ' ' + me.m : ''; }
-function meShow(then){
-  let old = {}; try{ old = JSON.parse(stored('localStorage', 'pb_me') || '{}') || {}; }catch(e){}
-  M.name.value = old.n || ''; M.mob.value = old.m || '';
-  afterMe = typeof then === 'function' ? then : null;
+function tgGet(){                                                   // what Telegram said of this phone, as the shop PC passed it on. Shown only: the PC signs from its own list.
+  try{ const me = JSON.parse(stored('localStorage', 'pb_tg') || 'null'); return me && me.n && me.m && DEV && me.d === DEV ? me : null; }catch(e){ return null; }
+}
+const mustJoin = () => !!(CAN.tg && DEV && !tgGet());              // a bot hears joins, and this phone has not joined
+function joinShow(then, again){                                     // (inside the tap: the phone's Back must find the sheet)
+  if(!CAN.tg || !DEV || (again && !SPARE)) return;
+  afterMe = typeof then === 'function' ? then : null; afterAt = Date.now();
+  PEND = again ? SPARE : {dev: DEV, code: CODE};
+  if(again) spare();
+  $('m_p').textContent = again ? 'Join this phone again, with the Telegram that is open on it now.'
+                               : 'Then your Telegram name and number stand under everything you send or change, by themselves. Nothing to type.';
   say($('msay'), 'no', '');
+  $('mesave').href = 'https://t.me/' + CAN.tg + '?start=pb_' + PEND.code;
   $me.classList.add('on');
-  (M.name.value ? M.mob : M.name).focus();
+  if(!again) joinLook(true);                                        // perhaps it joined before and this page has only forgotten
+}
+function joinEnd(){ PEND = null; $me.classList.remove('on'); const f = afterMe; afterMe = null; return f; }
+async function askMe(dev){                                          // "who is this phone?" The shop PC answers from the list the Telegram bot keeps.
+  const id = hex(crypto.getRandomValues(new Uint8Array(16)));
+  let r; try{ r = await knock({op: 'put', id, z: await seal({id, kind: 'me', dev})}); }catch(e){ return null; }
+  if(!r || r.err || !r.on) return null;                             // (a shut door is the business of the next look)
+  return new Promise(done => {
+    const t = setTimeout(() => { WAITING.delete(id); done(null); }, 15000);
+    WAITING.set(id, a => { clearTimeout(t); done(a); });
+    PRESSED = Date.now(); clearTimeout(timer2); timer2 = setTimeout(sync, 300);
+  });
+}
+async function joinLook(now, sig){                                  // has the shop PC heard of this phone's join?
+  const t = PEND || {dev: DEV, code: CODE};
+  if(JOIN_BUSY || !CAN.tg || !t.dev || (!now && Math.abs(Date.now() - JOIN_AT) < 3000)) return;
+  JOIN_BUSY = true; JOIN_AT = Date.now();
+  try{
+    const a = await askMe(t.dev);
+    if(!a) return;
+    if(!a.me){ if(sig) JOIN_NO = sig; return; }                     // (another phone's code begins like this one's: asked once for that list, not at every look)
+    if(t.dev !== DEV){                                              // joined again: the new number is this phone's number now
+      if(!PEND || PEND.dev !== t.dev) return;                       // ... but he had closed that sheet: the phone stays who it was
+      DEV = t.dev; CODE = t.code; store('localStorage', 'pb_dev', DEV);
+    }
+    store('localStorage', 'pb_tg', JSON.stringify({n: String(a.me.n), m: String(a.me.m), d: DEV}));
+    const fresh = Math.abs(Date.now() - afterAt) < 180000, f = PEND ? joinEnd() : null;      // (the sheet closed by hand: known from now on, nothing goes by itself)
+    meDraw(); build();
+    toast('JOINED \u2713  ' + a.me.n + ' ' + a.me.m);
+    if(f && fresh) f();                                             // his press goes on by itself; one that waited longer than three minutes he presses again
+  }finally{ JOIN_BUSY = false; }
+}
+function joinWatch(){                                               // with every look at the relay: what the shop PC says about joins
+  const tg = CAN.tg || '';
+  if(tg !== TG_WAS){ TG_WAS = tg; meDraw(); }
+  if(PEND && !tg){ joinEnd(); return toast('Telegram is not needed just now. Press again.'); }      // no bot hears a join any more: nobody is kept waiting for one
+  const t = PEND || (mustJoin() ? {dev: DEV, code: CODE} : null), j = CAN.j || [];
+  if(!t || !j.includes(t.code.slice(0, 8))) return;                 // the PC shows the start of each fresh join's code: is this phone's among them?
+  const sig = t.code + ':' + j.join();
+  if(sig !== JOIN_NO) joinLook(false, sig);
 }
 function meDraw(){
-  const me = meGet();
-  // (a phone that is not known yet shows nothing here: owner 26-Dec, "remove 'tell us who you are'")
-  $('whoami').innerHTML = me ? 'you are <b>' + esc(me.n) + '</b> \u00b7 ' + esc(me.m) + ' &nbsp;<u id="mechange">change</u>' : '';
-  if(me) $('mechange').onclick = () => meShow();
+  const tg = tgGet(), me = tg || meGet(), again = !!(tg && CAN.tg);
+  // (a phone that is not known shows nothing here: owner 26-Dec, "remove 'tell us who you are'")
+  $('whoami').innerHTML = me ? 'you are <b>' + esc(me.n) + '</b> \u00b7 ' + esc(me.m) + (again ? ' &nbsp;<u id="mechange">not you?</u>' : '') : '';
+  if(me && again) $('mechange').onclick = () => joinShow(null, true);
 }
-$('mclose').onclick = () => { $me.classList.remove('on'); afterMe = null; };
-$('mesave').onclick = () => {
-  const n = up(M.name.value).toUpperCase().slice(0, 30), m = tenDigit(M.mob.value);
-  if(n.length < 2) return say($('msay'), 'no', 'Write your name.'), M.name.focus();
-  if(!/^[6-9]\d{9}$/.test(m)) return say($('msay'), 'no', 'The mobile number has 10 digits.'), M.mob.focus();
-  store('localStorage', 'pb_me', JSON.stringify({n, m}));
-  $me.classList.remove('on');
-  meDraw(); build();
-  const f = afterMe; afterMe = null; if(f) f();
-};
+$('mclose').onclick = () => { joinEnd(); };
+$('mesave').onclick = () => { JOIN_AT = 0; say($('msay'), 'ask', 'Waiting for Telegram\u2026 Come back here after SHARE MY NUMBER.'); };      // (the link itself opens Telegram)
 
 // ---------------------------------------------------------------- finding a party
 function esc(s){ return String(s || '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
@@ -1189,7 +1240,7 @@ $('copy').onclick = async () => {
 $('send').onclick = async function go(){
   if(BUSY || !slipText() || Math.abs(Date.now() - SHOWN) < 500) return;      // a party tapped twice: SEND came up under his finger
   const mine = SLIP, typed = $q.value;
-  if(!meGet()) return meShow(() => { if(mine === SLIP && !EDITING()) go(); });
+  if(mustJoin()) return joinShow(() => { if(mine === SLIP && !EDITING()) go(); });
   if(NEW && !up(F.by.value) && ASKED && Math.abs(Date.now() - ASKED) < 800) return;                   // the second half of a double tap is no answer
   if(NEW && !up(F.by.value) && !ASKED){
     ASKED = Date.now(); F.by.focus();
@@ -1272,7 +1323,7 @@ $('e_save').onclick = async function go(){
   const ch = changed();
   if(BUSY || !ch.length || wrong(ch)) return;
   const slip = SLIP;
-  if(!meGet()) return meShow(() => { if(slip === SLIP) go(); });
+  if(mustJoin()) return joinShow(() => { if(slip === SLIP) go(); });
   if(!SURE){ SURE = Date.now(); build(); $slip.scrollTop = $slip.scrollHeight; return; }
   if(Math.abs(Date.now() - SURE) < 800) return;                     // a double tap is not a yes
   const was = {}, want = {}, mine = PICK;
@@ -1402,7 +1453,7 @@ T.go.onclick = async function go(){
   const g = trFor, name = up(T.name.value).toUpperCase();
   if(trBusy || !g || name.length < 3) return;
   const turn = TRS;
-  if(!meGet()) return meShow(() => { if(turn === TRS) go(); });
+  if(mustJoin()) return joinShow(() => { if(turn === TRS) go(); });
   trBusy = true; T.go.disabled = true; T.go.classList.add('wait'); T.go.textContent = 'CREATING\u2026'; T.gst.disabled = T.name.disabled = true;
   say(T.say, '', '');
   const a = await press('transport', {gstin: g, name}, 100000);
