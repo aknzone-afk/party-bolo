@@ -271,8 +271,10 @@
 <script>
 'use strict';
 // ---------------------------------------------------------------- the relay
-// The link opens only while the shop PC is on, 10:00 AM - 8:30 PM, and at the shop. The relay
-// holds those rules, not this page. Party data travels sealed with the key of the link.
+// The link opens only while the shop PC is on, 10:00 AM - 8:30 PM, and at the shop: on the shop's own
+// Wi-Fi, or (if the owner allows it) where the phone shows that it stands there. The relay holds those
+// rules, not this page. Party data travels sealed with the key of the link; the list is handed out only
+// to a phone that is let in at that moment, and never for keeping.
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const RELAY = LOCAL ? 'http://localhost:8873/' : 'https://asia-south1-akn-chat-a7dd8.cloudfunctions.net/partyBolo';
 const $ = id => document.getElementById(id);
@@ -280,7 +282,8 @@ const $q = $('q'), $list = $('list'), $meta = $('meta'), $slip = $('slip'), $out
 
 let KEY = null, HEX = '', TOKEN = '', PASS = '', PASS_AT = 0;
 let BASE = '', VER = '', BASE_ROWS = [], BASE_LISTS = {}, ROWS = [], LISTS = {}, CAN = {}, AT = '';
-let OPEN = false, lastGood = 0, misses = 0;
+let OPEN = false, lastGood = 0, lastReal = 0, misses = 0;         // lastReal: the last time the relay itself said "open" (lastGood is also moved by a look at the page)
+const STALE = 300000;                                            // five minutes without that word: nothing of the list stays on the phone, whatever door stands there
 
 const HELD = {};                                                   // a browser that may not store anything: kept as long as the page is open
 function store(box, k, v){ HELD[k] = v === null ? '' : v; try{ v === null ? window[box].removeItem(k) : window[box].setItem(k, v); }catch(e){} }
@@ -382,22 +385,26 @@ function inflate(src, size){
 }
 
 // ---------------------------------------------------------------- where is this phone?
-function where(){
-  return new Promise((good, bad) => {
-    if(!navigator.geolocation) return bad({code: 1});
-    let best = null, id = null, over = false;
-    const end = () => { if(over) return; over = true; navigator.geolocation.clearWatch(id); clearTimeout(t);
-                        best ? good(best) : bad({code: 3}); };
-    let t = setTimeout(end, 25000), met = false;                   // the question "allow location?" may still stand on the screen
-    const now = () => { if(!met){ met = true; clearTimeout(t); t = setTimeout(end, 7500); } };
-    id = navigator.geolocation.watchPosition(p => {
-      const c = p.coords; now();
-      if(!best || c.accuracy <= best[2]) best = [c.latitude, c.longitude, c.accuracy];
-      if(best[2] <= 100) end();                                    // good enough, else wait for a better one
-    }, e => { if(e.code === 1){ best = null; over || (over = true, navigator.geolocation.clearWatch(id), clearTimeout(t), bad(e)); }
-              else if(best || e.code === 3) end(); else now(); }, {enableHighAccuracy: true, maximumAge: 30000, timeout: 8500});
-    if(over) navigator.geolocation.clearWatch(id);
-  });
+function where(){                                                 // one look, two answers: first = the first place sure to 300 m (enough for the
+  let okF, noF, okB, noB;                                          // relay), best = sure to 100 m, or the best of 7.5 s
+  const first = new Promise((g, b) => { okF = g; noF = b; }), fin = new Promise((g, b) => { okB = g; noB = b; });
+  first.catch(() => {}); fin.catch(() => {});
+  const fail = e => { noF(e); noB(e); };
+  if(!navigator.geolocation){ fail({code: 1}); return {first, best: fin, stop(){}}; }
+  let best = null, id = null, over = false;
+  const end = () => { if(over) return; over = true; navigator.geolocation.clearWatch(id); clearTimeout(t);
+                      if(best){ okF(best); okB(best); } else fail({code: 3}); };
+  let t = setTimeout(end, 25000), met = false;                     // the question "allow location?" may still stand on the screen
+  const now = () => { if(!met){ met = true; clearTimeout(t); t = setTimeout(end, 7500); } };
+  id = navigator.geolocation.watchPosition(p => {
+    const c = p.coords; now();
+    if(!best || c.accuracy <= best[2]) best = [c.latitude, c.longitude, c.accuracy];
+    if(best[2] <= 300) okF(best);
+    if(best[2] <= 100) end();                                      // good enough, else wait for a better one
+  }, e => { if(e.code === 1){ best = null; if(!over){ over = true; navigator.geolocation.clearWatch(id); clearTimeout(t); fail(e); } }
+            else if(best || e.code === 3) end(); else now(); }, {enableHighAccuracy: true, maximumAge: 30000, timeout: 8500});
+  if(over) navigator.geolocation.clearWatch(id);
+  return {first, best: fin, stop: end};
 }
 
 async function ask(body, ms){
@@ -411,15 +418,35 @@ async function ask(body, ms){
 }
 // one question to the relay; when it wants to know where the phone is, the phone looks and asks again
 async function allowed(){ try{ return (await navigator.permissions.query({name: 'geolocation'})).state === 'granted'; }catch(e){ return false; } }
-let looking = null;
-function lookAround(){ return looking = looking || where().finally(() => { looking = null; }); }
-async function knock(body, ms){
+let looking = null, EARLY = 0, PLACED = false, SAID_NO = false;   // PLACED: this page has seen the phone's place once; looking again asks him nothing.  SAID_NO: he was asked and said no: never asked again by itself
+function lookAround(){
+  if(!looking){ const w = looking = where(); w.best.then(() => {}, () => {}).then(() => { if(looking === w) looking = null; }); }
+  return looking;
+}
+// who holds this phone, sealed: if it is far from the shop, the shop PC (and nobody else) can read who tried
+async function whoAmI(){ try{ const me = meGet(); return me ? await seal({n: me.n, m: me.m}) : undefined; }catch(e){} }
+// the place, shown to the relay: the first one that is sure enough at once; a better one only when that was not enough
+async function placed(body, ms){
+  const w = lookAround(), loc = await w.first, who = await whoAmI();
+  PLACED = true;
+  // his name goes only with a place that is sure (to 100 m): a rough first place that looks far must never report a man who stands in the shop
+  const show = l => ask(Object.assign({loc: l}, l[2] <= 100 ? {who} : {}, body), ms);
+  let r = await show(loc);
+  if(r && !r.on && (r.why === 'far' || r.why === 'vague') && loc[2] > 100){
+    const b = await w.best;                                         // a rough first place proves nothing against him: the better one decides
+    if(b !== loc && (b[2] < loc[2] || b[0] !== loc[0] || b[1] !== loc[1])) r = await show(b);
+  }else if(r && r.p) w.stop();
+  return r;
+}
+async function knock(body, ms, quiet){
+  // no pass, or one that has run out: the relay may ask where the phone is, so the look begins now (never with the question "allow location?")
+  // (not at a door the place cannot open: the GPS would run every minute for nothing)
+  if(WHY !== 'wifi' && WHY !== 'hours' && WHY !== 'pc' && Math.abs(Date.now() - EARLY) > 60000 && (!PASS || (PASS_AT && Math.abs(Date.now() - PASS_AT) > 480000)) && await allowed()){ EARLY = Date.now(); lookAround(); }
   let r = await ask(Object.assign({p: PASS}, body), ms);
   if(r && r.why === 'loc'){
+    if(quiet) return {on: 0, why: 'denied'};                         // Location is blocked and he was asked once: the relay was asked (the shop Wi-Fi opens it), the phone is not
     if(!OPEN && !(DOOR[WHY] && DOOR[WHY][2])) gate('look');          // a door with a button stays until the place is known
-    let loc;
-    try{ loc = await lookAround(); }catch(e){ return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
-    r = await ask(Object.assign({loc}, body), ms);
+    try{ r = await placed(body, ms); }catch(e){ if(e.code === 1) SAID_NO = true; return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
   }
   if(r && r.p){ PASS = r.p; PASS_AT = Date.now(); store('sessionStorage', 'pb_p', PASS); }
   return r;
@@ -432,6 +459,7 @@ const DOOR = {
   pc: ['SHOP PC DOES NOT ANSWER', 'It is off, or its internet is down. This link opens by itself when the PC is back. If it stays like this, tell the owner.'],
   net: ['NO INTERNET', 'The phone cannot reach the shop. It tries again by itself.'],
   far: ['NOT AT THE SHOP', 'This link works only at B.B. Synthetics, Sai Krupa Market.', 1],
+  wifi: ['CONNECT TO THE SHOP WI-FI', 'This link works only on the Wi-Fi of B.B. Synthetics. Connect this phone to it; the link then opens by itself.'],
   vague: ['WHERE ARE YOU?', 'The phone is not sure enough where it is.', 1,
           'Turn on Wi-Fi (no need to connect it) and <b>Precise Location</b> for this browser, then try again.'],
   nofix: ['WHERE ARE YOU?', 'The phone did not find its place. Turn on Location and Wi-Fi, then try again.', 1],
@@ -459,12 +487,15 @@ function gate(why, r){
 }
 function shut(why, r){
   OPEN = false; misses = 0;
-  if(why === 'net' || why === 'pc' || why === 'vague' || why === 'nofix'){           // for a while only: the door covers the page, nothing typed is lost
+  if((why === 'net' || why === 'pc' || why === 'vague' || why === 'nofix') && (!lastReal || Date.now() - lastReal < STALE)){
+    // for a while only: the door covers the page, nothing typed is lost. But only for five minutes after the relay last said "open":
+    // a phone that went offline, or left while the PC was silent, keeps nothing (owner 26-Dec: nothing outside the shop)
     if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
     return gate(why, r);
   }                                                                // else nothing of the list stays on the phone
   BASE = VER = AT = ''; BASE_ROWS = []; ROWS = []; LISTS = {}; BASE_LISTS = {};
-  if(why === 'far' || why === 'hours'){ PASS = ''; store('sessionStorage', 'pb_p', null); }
+  if(why === 'far' || why === 'hours' || why === 'wifi'){ PASS = ''; store('sessionStorage', 'pb_p', null); }
+  store('sessionStorage', 'pb_d', null);
   closeSlip(); closeTr(); closePick(); $('me').classList.remove('on');
   $list.innerHTML = ''; $meta.textContent = '';
   for(const e of [...Object.values(E), ...Object.values(F)]) e.value = '';
@@ -486,24 +517,36 @@ $('g_go').onclick = async () => {
 
 // ---------------------------------------------------------------- live
 const WAITING = new Map();                                        // press -> who waits for its answer
-let syncing = false, timer2 = null;
+let FETCH = null;                                                 // the download of a new list, while it runs
+let syncing = false, timer2 = null, MISSED = 0;
+let ACTIVE = 0, PRESSED = 0, SOON = 0, SYNCED = 0, HOT_SENT = 0;   // when: he last touched the page, the last press left, the last answer came, the last look left (and the last one that said "a press is near")
+const pressNear = () => $slip.classList.contains('on') || $tr.classList.contains('on');
+const isHot = () => OPEN && pressNear() && Math.abs(Date.now() - ACTIVE) < 45000;       // a slip is open and he is at it: the PC listens fastest
+const isResting = () => OPEN && !WAITING.size && Math.abs(Date.now() - ACTIVE) > 120000;      // the page lies open, nobody touches it: neither the PC nor Tally hurry for it
 async function sync(now){
-  if(syncing || !KEY || (document.hidden && !now)) return;
-  syncing = true;
+  if(!KEY || (document.hidden && !now)) return;
+  if(syncing){ MISSED = now ? 2 : MISSED || 1; return; }            // asked for while one is running: done right after it
+  syncing = true; SYNCED = Date.now();
   try{
-    if(WHY === 'denied' && !now && !(await allowed())) return;      // never ask twice by itself: a phone that is asked three times blocks the page for a week
-    if(OPEN && PASS_AT && Date.now() - PASS_AT > 240000){           // still at the shop? asked quietly
+    // Location blocked: the phone is never asked twice by itself (asked three times, it blocks the page for a week).
+    // The relay is asked all the same: a phone that joined the shop Wi-Fi meanwhile needs no Location at all.
+    if(now) SAID_NO = false;                                        // his own tap on the button: he may be asked
+    const quiet = (SAID_NO || WHY === 'denied') && !now && !(await allowed());
+    if(OPEN && PASS_AT && Date.now() - PASS_AT > 240000 && (PLACED || await allowed())){      // still at the shop? asked quietly (never with the question "allow location?": that comes only when the pass has run out)
       PASS_AT = Date.now();
       const again = () => { PASS_AT = Date.now() - 180000; };       // not sure this time: once more in a minute
-      lookAround().then(loc => ask({op: 'see', loc, b: BASE, v: VER})).then(r => {
+      placed({op: 'see', b: BASE, v: VER, rest: 1}).then(r => {
         if(r && r.p){ PASS = r.p; store('sessionStorage', 'pb_p', PASS); }
-        else if(r && r.why === 'far') shut('far', r);
-        else again();
+        else if(r && r.why === 'far') shut(r.why, r);
+        else if(!(r && r.why === 'wifi')) again();                  // off the shop Wi-Fi under the strict lock: the look below decides, with its few seconds of patience
       }).catch(again);
     }
-    const r = await knock({op: 'see', b: BASE, v: VER, ids: [...WAITING.keys()]});
+    const body = {op: 'see', b: BASE, v: VER, ids: [...WAITING.keys()]};
+    if(isHot()){ body.hot = 1; HOT_SENT = Date.now(); }
+    if(isResting()) body.rest = 1;
+    const r = await knock(body, undefined, quiet);
     if(!r || (r.err && r.err !== 'key')){
-      if(!OPEN ? WHY === 'look' || !WHY : Date.now() - lastGood > 60000) shut('net');
+      if((!OPEN ? WHY === 'look' || !WHY : Date.now() - lastGood > 60000) || (BASE && Date.now() - lastReal > STALE)) shut('net');
       else if(OPEN) $meta.textContent = 'no internet\u2026';
       return;
     }
@@ -511,21 +554,29 @@ async function sync(now){
     if(!r.on){
       // the relay forgets the PC when it restarts; the PC knocks again within 15 seconds
       if(OPEN && r.why === 'pc' && Date.now() - (misses = misses || Date.now()) < 28000) return;
+      // one look that left by mobile data (the Wi-Fi blinked): the door covers the page at once, what he typed is thrown away only when it stays so
+      if(OPEN && r.why === 'wifi' && Date.now() - (misses = misses || Date.now()) < 15000){ gate('wifi'); return; }
       return shut(r.why, r);
     }
-    misses = 0; lastGood = Date.now(); CAN = r.can || {}; AT = r.at || '';
-    for(const id in (r.r || {})){
-      const w = WAITING.get(id);
-      if(w){ WAITING.delete(id); w(await unseal(r.r[id])); }
-    }
+    misses = 0; lastGood = lastReal = Date.now(); CAN = r.can || {};
+    const answers = async () => {                                   // what the PC says to his presses
+      for(const id in (r.r || {})){
+        const w = WAITING.get(id);
+        if(w){ WAITING.delete(id); SOON = Date.now(); w(await unseal(r.r[id])); }
+      }
+    };
     let fresh = false;
     if(r.b && r.b !== BASE){
-      const stop = new AbortController(), t = setTimeout(() => stop.abort(), 45000);
-      let z;
-      try{ const g = await fetch(RELAY + '?b=' + r.b, {signal: stop.signal}); if(!g.ok) return; z = await g.arrayBuffer(); }finally{ clearTimeout(t); }
+      await answers();                                              // a whole list can take long on a poor line: no answer waits for it
+      if(OPEN && WAITING.size) return;                              // a press still waits: the new list comes right after its answer
+      const stop = FETCH = new AbortController(), t = setTimeout(() => stop.abort(), 45000);
+      let z;                                                        // only with the pass of this phone, and never from the phone's own store
+      try{ const g = await fetch(RELAY + '?b=' + r.b + '&p=' + encodeURIComponent(PASS), {signal: stop.signal, cache: 'no-store'}); if(!g.ok) return; z = await g.arrayBuffer(); }
+      finally{ clearTimeout(t); FETCH = null; }
       const d = JSON.parse(new TextDecoder().decode(await gunzip(await unsealRaw(new Uint8Array(z)))));
       BASE_ROWS = d.rows; BASE_LISTS = d.lists; BASE = r.b; VER = '';
       ROWS = d.rows.slice(); LISTS = d.lists; fresh = true;          // a copy: what is edited here must not change the base
+      warmAt = 0; clearTimeout(warmT); warmT = setTimeout(warm, 400);
     }
     if(r.d){
       const d = await unseal(r.d);
@@ -534,9 +585,12 @@ async function sync(now){
                       .sort((a, b) => a.n.toUpperCase() < b.n.toUpperCase() ? -1 : 1);
       LISTS = d.lists || BASE_LISTS; VER = r.v; fresh = true;
     }
+    AT = r.at || '';                                                // only now: the list that belongs to this time is in
+    await answers();                                                // after the list: the row an answer brings is newer than any list of this look
     if(!r.b){ $('g_p').textContent = 'The PC is reading the party list\u2026'; return; }
     if(!PASS){ const p = $('g_p').textContent; shut(WHY); $('g_p').textContent = p; return; }      // FAR or CLOSED fell while this was on its way: that door stays
     const first = !OPEN;
+    if(first) ACTIVE = Date.now();
     OPEN = true; WHY = '';
     $gate.classList.remove('on');
     if(first && location.hash) history.replaceState(history.state, '', location.pathname);
@@ -547,18 +601,33 @@ async function sync(now){
         if(!EDITING()){ const c = $say.className, h = $say.innerHTML; slipHead(); build(); $say.className = c; $say.innerHTML = h; }
       }
       draw(); meDraw();
+      if(first) await takeDraft();
       if(first && !sheet()) $q.focus({preventScroll: true});
     }else metaLine();
   }catch(e){ if(!OPEN) gate('net'); }
-  finally{ syncing = false; plan(); }
+  finally{ syncing = false; const m = MISSED; MISSED = 0; if(m){ clearTimeout(timer2); timer2 = setTimeout(() => sync(m === 2), 0); } else plan(); }
 }
+// How often the page looks. Every look costs a little money and wakes the PC, so: fast only while it is of use.
+//   a press waits for its answer: 0.45 s for six seconds, then 1.1 s      an answer just came: 1.1 s (the list change that belongs to it)
+//   a slip is open and he is at it: 3 s (and the PC listens every 0.6 s)   he uses the page: 4 s      it lies open untouched for 2 minutes: 10 s
 function plan(){
   clearTimeout(timer2);
-  timer2 = setTimeout(sync, WAITING.size || (OPEN && WHY) ? 1100 : OPEN ? 7000 : WHY === 'pc' || WHY === 'net' || WHY === 'look' ? 6000 : 20000);
+  timer2 = setTimeout(sync, WAITING.size ? (Math.abs(Date.now() - PRESSED) < 6000 ? 450 : 1100)
+    : (OPEN && WHY) || Math.abs(Date.now() - SOON) < 2500 ? 1100
+    : OPEN ? (isHot() ? 3000 : Math.abs(Date.now() - ACTIVE) < 120000 ? 4000 : 10000)
+    : WHY === 'pc' || WHY === 'net' || WHY === 'look' || WHY === 'wifi' ? 6000 : 20000);
 }
+function touched(){                                                // a finger on the page
+  const rest = Math.abs(Date.now() - ACTIVE);
+  ACTIVE = Date.now();
+  if(!OPEN || document.hidden) return;
+  if(rest > 120000 || (pressNear() && Math.abs(Date.now() - HOT_SENT) > 2500)) sync();      // back from a rest, or a slip just opened: the PC hears it now, not at the next look
+}
+for(const k of ['input', 'touchstart', 'scroll']) addEventListener(k, touched, {passive: true});
 document.addEventListener('visibilitychange', () => {
   if(document.hidden) return;
-  if(OPEN && Date.now() - lastGood > 600000) gate('look');          // long in the pocket: first the relay, then the list again
+  ACTIVE = Date.now();                                              // taken out of the pocket: he is about to use it
+  if(OPEN && Date.now() - lastReal > STALE) gate('look');           // long in the pocket (or long without the relay): first the relay, then the list again
   lastGood = Math.max(lastGood, Date.now() - 45000);                // the time asleep is no missing internet
   if(WHY !== 'key' && WHY !== 'wrong') sync();
 });
@@ -590,7 +659,7 @@ async function once(kind, data, ms, same, known){
   let r, tries = 3, back = 7;
   for(;;){                                                         // the relay itself may have restarted this very second:
     r = await knock({op: 'put', id, z});                           // the PC finds it again within 15, nothing typed is lost
-    if(!(r ? r.why === 'pc' && OPEN && --back : --tries)) break;
+    if(!(r ? (r.why === 'pc' || r.why === 'wifi') && OPEN && --back : --tries)) break;      // (the same patience for a Wi-Fi that blinked under the strict lock)
     await new Promise(f => setTimeout(f, r ? 2500 : 1500));
   }
   if(!r) return loose('The internet broke off. Check before you press again.');
@@ -606,7 +675,8 @@ async function once(kind, data, ms, same, known){
       done(loose('The PC did not answer. Check before you press again.'));
     }, 1000);
     WAITING.set(id, a => { clearInterval(t); done(a); });
-    clearTimeout(timer2); timer2 = setTimeout(sync, 700);
+    if(FETCH && OPEN) FETCH.abort();                                // his press first; the new list right after its answer
+    PRESSED = Date.now(); clearTimeout(timer2); timer2 = setTimeout(sync, 300);
   });
 }
 
@@ -873,7 +943,7 @@ function search(raw){
   if(p.length > 3) for(const r of ROWS) if(!some1.has(r)){
     if(!rest.has(r.s)){ const at = theirs(r.s).at; rest.set(r.s, w.length > 1 && at.some(Boolean) ? oneWord(w.filter((x, i) => !at[i]).join(' ')) : ''); }
     const t = r._b || (r._b = oneWord(r.c) || '-');
-    if(t === p.replace(/ /g, '') || t === rest.get(r.s) || (!some1.size && plain(r.c).indexOf(p) === 0)) hits.push(r);
+    if(t === p.replace(/ /g, '') || t === rest.get(r.s) || (!some1.size && (r._p || (r._p = plain(r.c) || '-')).indexOf(p) === 0)) hits.push(r);
   }
   const some = hits.length > 3 ? [] : [...new Set(near(name).concat(perhaps.length < 9 ? perhaps : []))].filter(r => !hits.includes(r)).slice(0, hits.length ? 4 : 8);
   if(!hits.length && !some.length && p.length > 4 && bones(p).length > 2){      // only a city, with a slip in it: AJMEER, JABLPUR
@@ -935,8 +1005,15 @@ function wire(hits){
   if($('newled')) $('newled').onclick = () => { location.href = LISTS.qr; };
   for(const el of $list.querySelectorAll('.row')) el.onclick = () => openPick(hits[+el.dataset.i]);
 }
-let timer = null, typedAt = 0;
+let timer = null, typedAt = 0, warmAt = 0, warmT = null;
+function warm(){                                                   // how each party sounds, sixty at a time after a new list: no key ever waits for it
+  if(document.hidden) return;
+  for(let n = 0; n < 60 && warmAt < ROWS.length; n++) sound(ROWS[warmAt++]);
+  if(warmAt < ROWS.length) warmT = setTimeout(warm, 16);
+}
 $q.addEventListener('input', () => {
+  touched();
+  if(OPEN && Math.abs(Date.now() - typedAt) > 3000 && Math.abs(Date.now() - SYNCED) > 2000) sync();      // he begins to search: is the list still true? asked now
   typedAt = Date.now(); clearTimeout(timer);
   timer = setTimeout(() => { scrollTo(0, 0); draw(); }, 60);
   const n = NEW && NEW.name && !BUSY && typedNew();                 // he corrects the name up here while the sheet is open
@@ -1299,7 +1376,7 @@ document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.tag
 let steps = history.state || 0;
 const sheet = () => [$pick, $me, $tr, $slip].find(x => x.classList.contains('on'));
 const deep = () => [$pick, $me, $tr, $slip, $editbox].filter(x => x.classList.contains('on')).length + (EDITING() && SURE ? 1 : 0);
-addEventListener('click', () => { while(steps < deep()) history.pushState(++steps, ''); });
+addEventListener('click', () => { touched(); while(steps < deep()) history.pushState(++steps, ''); });
 addEventListener('popstate', () => {
   const was = steps; steps = history.state || 0;
   if(steps >= was || $gate.classList.contains('on')) return;        // Forward; and behind the closed door nothing is thrown away
@@ -1325,6 +1402,40 @@ async function newest(){                                           // a phone th
 }
 document.addEventListener('visibilitychange', () => { if(!document.hidden) newest(); });
 setInterval(() => { if(!document.hidden) newest(); }, 600000);
+
+// ---------------------------------------------------------------- what he was typing, when the phone throws the page away
+// He looks into WhatsApp for a number and comes back: some phones have dropped the page meanwhile. What stood there is
+// kept sealed, in this tab only, for 15 minutes, and comes back only after the door has opened again.
+async function keepDraft(){
+  try{
+    if(!document.hidden || !OPEN) return store('sessionStorage', 'pb_d', null);
+    const d = {at: Date.now(), q: $q.value};
+    if(PICK && !BUSY){
+      d.n = PICK.n; d.h = $hastebox.style.display === 'none' ? null : F.haste.value; d.by = F.by.value;
+      if(EDITING()){ d.e = {}; d.w = {}; for(const k of changed()){ d.e[k] = E[k].value; d.w[k] = before(k); } }      // with what stood there before, line by line
+    }
+    const z = d.q || d.n ? await seal(d) : null;
+    store('sessionStorage', 'pb_d', document.hidden && OPEN ? z : null);      // back in front meanwhile: the page itself still has it all
+  }catch(e){}
+}
+async function takeDraft(){
+  const z = stored('sessionStorage', 'pb_d');
+  if(!z) return;
+  store('sessionStorage', 'pb_d', null);
+  try{
+    const d = await unseal(z);
+    if(!d || !(Math.abs(Date.now() - d.at) < 900000) || sheet() || $q.value) return;
+    $q.value = d.q || ''; draw();
+    const r = d.n && ROWS.find(x => x.n === d.n);
+    if(!r) return;
+    openPick(r);
+    if(typeof d.h === 'string'){ setHaste(true); F.haste.value = d.h; }
+    F.by.value = d.by || ''; build();
+    // a line somebody changed in Tally meanwhile shows Tally's word, not his old one (else his YES would wipe the newer value)
+    if(d.e && CAN.edit){ openEdit(); for(const k in d.e) if(E[k] && (!d.w || d.w[k] === before(k))) E[k].value = d.e[k]; SURE = 0; build(); }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', keepDraft);
 
 // ---------------------------------------------------------------- start
 async function start(){
