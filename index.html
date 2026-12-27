@@ -107,6 +107,13 @@
              background:#fff;color:#111;outline:none}
   .two{display:flex;gap:8px}
   .two .fld{flex:1;min-width:0}
+  /* MOBILE: a box for each number, one below the other; the + beside the first adds a box (owner 27-Dec 15:51) */
+  #e_mobs .mrow{display:flex;gap:6px}
+  #e_mobs .mrow+.mrow{margin-top:6px;margin-right:52px}
+  #e_mobs input{flex:1;min-width:0}
+  #e_mobadd{flex:none;width:46px;padding:0;border-radius:10px;border:1.5px solid #7dffb0;background:#2b1055;color:#7dffb0;
+            font-size:25px;font-weight:700;line-height:1;cursor:pointer}
+  #e_mobadd:disabled{opacity:.45}
   .closed{color:#1d0b3d;background:#ff9d9d;font-weight:700;border-radius:5px;padding:1px 6px}
   .ebtn{background:#3d1d6e;color:#9fd0ff;border:1.5px solid #9fd0ff;border-radius:9px;
         font-size:13px;font-weight:700;line-height:1;padding:8px 10px;cursor:pointer}
@@ -162,13 +169,13 @@
         align-items:center;justify-content:center;text-align:center;padding:26px 22px;overflow-y:auto}
   #gate.on{display:flex}
   /* The place is being checked and no door with words stands on the screen: the page's own head stays (the title, the arrow
-     turning, the search box - he may type already), and below it the cover shows the two buttons, pale. Nothing of the list
+     turning, the search box - he may type already), and below it the cover shows the two buttons. Nothing of the list
      can be seen through it. A door with words comes after ten seconds, or at once when it has something to say.
      (Owner 27-Dec 14:39: "when I click the link, first PARTY BOLO comes. I do not want all this, the page must open directly.") */
   #g_two{display:none}
   #gate.quiet{display:block;padding:var(--hd,calc(112px + env(safe-area-inset-top))) 10px 0;text-align:left;overflow:hidden}
   #gate.quiet>*{display:none !important}
-  #gate.quiet>#g_two{display:flex !important;opacity:.4;pointer-events:none}
+  #gate.quiet>#g_two{display:flex !important}
   body.wait header{z-index:92}
   body.wait #live,body.wait #meta{visibility:hidden}
   /* ... over an open sheet (a party, the form - the phone comes back from the pocket) the cover says nothing about the first
@@ -179,6 +186,15 @@
   #gate.quiet.bare>#g_two{display:none !important}
   #gate.quiet.bare>#g_spin{display:block !important}
   body.wait.under header{z-index:5}
+  /* The two buttons work from the first moment (owner 27-Dec 15:48: "when I click the link these buttons do not work, 2-3
+     seconds later they become active ... I want all these buttons to work at once"). What they open - the NEW TRANSPORT sheet,
+     the form's sheet under its red cross - lies ABOVE the cover while the place is still checked; neither holds anything of
+     the list. What is pressed in there leaves when the look has ended, and the form itself comes in then. */
+  body.lift #tr.on,body.lift #form.on{z-index:93}
+  #f_spin{display:none;flex:1 1 0;align-items:center;justify-content:center;color:#c0b3e8}
+  #f_spin svg{display:block;width:30px;height:30px;animation:rf .7s linear infinite}
+  #form.load #f_spin{display:flex}
+  #form.load #fframe{display:none}
   /* CREATE NEW LEDGER: the shop's own form, inside the link, under a red cross (owner 27-Dec 14:46, on the form: "here too a red
      cross on top; when I cut, back to the home page"). Before, the tap left the link for the form's own page. */
   #form{position:fixed;top:var(--top,0px);left:0;right:0;bottom:var(--kb,0px);z-index:30;background:#2b1055;display:none;flex-direction:column}
@@ -224,7 +240,7 @@
 <div id="toast" role="status"></div>
 
 <div id="gate" class="quiet">
-  <div class="newrow" id="g_two" aria-hidden="true"><button class="newbtn led" id="g_led" tabindex="-1"><b>CREATE<br>NEW LEDGER</b></button><button class="newbtn tra" tabindex="-1"><b>NEW TRANSPORT</b>GST or NO GST</button></div>
+  <div class="newrow" id="g_two"><button class="newbtn led" id="g_led"><b>CREATE<br>NEW LEDGER</b></button><button class="newbtn tra" id="g_tra"><b>NEW TRANSPORT</b>GST or NO GST</button></div>
   <div id="g_spin" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M17.8 2.2v4.3h-4.3"/></svg></div>
   <h2 id="g_h">PARTY BOLO</h2>
   <p id="g_p">Opening&hellip;</p>
@@ -236,6 +252,7 @@
 
 <div id="form">
   <div class="ftop"><button class="x" id="fclose" aria-label="close">&times;</button></div>
+  <div id="f_spin" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M17.8 2.2v4.3h-4.3"/></svg></div>
   <iframe id="fframe" title="new ledger" allow="geolocation"></iframe>
 </div>
 
@@ -291,8 +308,8 @@
     <div class="two">
       <div class="fld" style="flex:0 0 96px"><label>PIN</label>
         <input id="e_pin" inputmode="numeric" autocomplete="off" maxlength="6"></div>
-      <div class="fld"><label>MOBILE &nbsp;(comma between two)</label>
-        <input id="e_mobile" inputmode="tel" autocomplete="off" spellcheck="false"></div>
+      <div class="fld"><label>MOBILE</label>
+        <div id="e_mobs"></div></div>
     </div>
     <div class="fld"><label>ADDRESS &nbsp;(Tally keeps 4 lines, more are joined)</label>
       <textarea id="e_address" rows="4" autocorrect="off" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea></div>
@@ -574,20 +591,22 @@ const DOOR = {
 let WHY = '';
 // The look without a door (owner 27-Dec 14:39: "first PARTY BOLO comes ... I do not want all this, the page must open directly").
 // While the place is checked the page's own head stays on the screen - title, the arrow turning, the search box - and the cover
-// below it shows the two buttons, pale: nothing of the list. The door with its words comes only when it has something to say:
+// below it shows the two buttons: nothing of the list. The door with its words comes only when it has something to say:
 // a "no" (far, closed, the PC, no internet), the one-time step - or when the look takes longer than LOOK_MS. That holds for the
 // phone's own question "allow location?" too: the phone asks it itself; the door's word about it stands ready and shows with the door.
 const LOOK_MS = 10000;
 let LOOK_T = null;
 function veil(){
-  const h = $('head').offsetHeight, under = !!sheet();               // (a sheet lies open - a party, the form: the cover is plain, the head stays under it)
+  const h = $('head').offsetHeight, under = !!sheet() && !document.body.classList.contains('lift');      // (a sheet lies open - a party, the form: the cover is plain, the head stays under it. Not one that was opened ON the cover)
   if(h) document.documentElement.style.setProperty('--hd', h + 'px');      // the cover's two buttons stand where the real ones will
   $('g_led').style.display = stored('localStorage', 'pb_qr') === '0' ? 'none' : '';
   $gate.classList.toggle('bare', under); document.body.classList.toggle('under', under);
   $gate.classList.add('quiet'); document.body.classList.add('wait'); rfDraw();
   if(!LOOK_T) LOOK_T = setTimeout(() => { LOOK_T = null; showLook(); }, LOOK_MS);
 }
-function unveil(){ clearTimeout(LOOK_T); LOOK_T = null; $gate.classList.remove('quiet'); $gate.classList.remove('bare'); document.body.classList.remove('wait'); document.body.classList.remove('under'); rfDraw(); }
+function unveil(){ clearTimeout(LOOK_T); LOOK_T = null; $gate.classList.remove('quiet'); $gate.classList.remove('bare'); document.body.classList.remove('wait'); document.body.classList.remove('under'); document.body.classList.remove('lift'); rfDraw(); }
+// the place is still being checked, and the cover shows the two buttons: they work (what they open lies above the cover)
+const early = () => document.body.classList.contains('wait') && !document.body.classList.contains('under');
 function showLook(){ if(WHY === 'look' && $gate.classList.contains('quiet')){ unveil(); $gate.classList.add('on'); } }
 function gate(why, r){
   const d = DOOR[why] || DOOR.net;
@@ -687,6 +706,10 @@ async function sync(now){
       return shut(r.why, r);
     }
     misses = 0; lastGood = lastReal = Date.now(); CAN = r.can || {};
+    if(trSoon){                                                     // NEW TRANSPORT was opened on the cover, before the PC's word was known
+      trSoon = false;
+      if($tr.classList.contains('on') && !CAN.transport){ closeTr(); toast('NEW TRANSPORT is stopped until one ledger is checked in Tally.', 1); }
+    }
     TRY = false;                                                    // let in (by his place, or on the shop's own line): the try is answered
     const answers = async () => {                                   // what the PC says to his presses
       for(const id in (r.r || {})){
@@ -726,7 +749,7 @@ async function sync(now){
     const first = !OPEN;
     if(first) ACTIVE = Date.now();
     OPEN = true; WHY = '';
-    $gate.classList.remove('on'); unveil();
+    $gate.classList.remove('on'); unveil(); formCome();
     if(stored('localStorage', 'pb_qr') !== (LISTS.qr ? '1' : '0')) store('localStorage', 'pb_qr', LISTS.qr ? '1' : '0');      // (which buttons the cover shows next time)
     if(first && location.hash) history.replaceState(history.state, '', location.pathname);
     if(first || fresh){
@@ -795,6 +818,9 @@ async function once(kind, data, ms, same, known){
   const loose = say => { LOOSE.set(same, {id, at: Date.now()}); return {state: 'unsure', say}; };
   LOOSE.delete(same); keepSent(same, id);
   await READY;
+  // pressed in a sheet that was opened on the cover: it leaves when the look has ended - and not at all behind a door
+  for(let i = 0; i < 600 && document.body.classList.contains('wait'); i++) await new Promise(f => setTimeout(f, 100));
+  if(document.body.classList.contains('wait') || $gate.classList.contains('on')) return {state: 'no', say: 'Nothing was done.'};
   const z = await seal(Object.assign({id, kind, dev: DEV, me: meGet()}, data));
   let r, tries = 3, back = 7;
   for(;;){                                                         // the relay itself may have restarted this very second:
@@ -1379,8 +1405,33 @@ $('send').onclick = async function go(){
 // ---------------------------------------------------------------- EDIT
 const $editbox = $('editbox');
 const EF = [['NAME', 'e_name'], ['BROKER', 'e_broker'], ['TRANSPORT', 'e_transport'], ['DESTINATION', 'e_destination'],
-            ['MOBILE', 'e_mobile'], ['ADDRESS', 'e_address'], ['PIN', 'e_pin'], ['STATE', 'e_state']];
+            ['MOBILE', 'e_mobs'], ['ADDRESS', 'e_address'], ['PIN', 'e_pin'], ['STATE', 'e_state']];
 const E = {}; for(const [k, id] of EF) E[k] = $(id);
+// MOBILE: a box for each number, one below the other, and a + beside the first that adds a box (owner 27-Dec 15:51, on the one
+// box that held two numbers: "do not do it by comma: two numbers, two separate boxes, and a plus beside the mobile number ...
+// as many numbers, that many boxes, line by line; on plus more boxes keep coming"). Tally keeps them in ONE field with a comma
+// between, so that is how they travel to the PC, as before; for everything else in this page the boxes are one field (E.MOBILE).
+const $mobs = E.MOBILE, MOB_ON = [];
+let MOB_OFF = false;
+const mobBoxes = () => [...$mobs.querySelectorAll('input')];
+function mobDraw(vals, at){
+  vals = vals.length ? vals : [''];
+  $mobs.innerHTML = vals.map((v, i) => '<div class="mrow"><input id="e_mob' + i + '" inputmode="tel" autocomplete="off" spellcheck="false" maxlength="24">' +
+                                         (i ? '' : '<button id="e_mobadd" aria-label="one more number">+</button>') + '</div>').join('');
+  const b = mobBoxes();
+  vals.forEach((v, i) => { b[i].value = v; b[i].disabled = MOB_OFF; for(const [t, f] of MOB_ON) b[i].addEventListener(t, f); });
+  const add = $('e_mobadd'); add.disabled = MOB_OFF;
+  add.onclick = () => { if(MOB_OFF || BUSY) return; const now = mobBoxes().map(x => x.value); mobDraw(now.concat(''), now.length); };
+  if(at !== undefined && b[at]) b[at].focus();
+}
+E.MOBILE = {
+  get value(){ return mobBoxes().map(x => up(x.value)).filter(Boolean).join(', '); },
+  set value(v){ mobDraw(String(v || '').split(/\s*[,\/;]\s*/).map(up).filter(Boolean)); },
+  get disabled(){ return MOB_OFF; },
+  set disabled(v){ MOB_OFF = !!v; for(const x of mobBoxes()) x.disabled = MOB_OFF; if($('e_mobadd')) $('e_mobadd').disabled = MOB_OFF; },
+  addEventListener(t, f){ MOB_ON.push([t, f]); for(const x of mobBoxes()) x.addEventListener(t, f); },
+};
+mobDraw([]);
 let WAS = {}, SURE = 0;                                             // SURE = when he was asked "Change this in Tally?"
 function EDITING(){ return $editbox.classList.contains('on'); }
 function openEdit(){
@@ -1407,7 +1458,7 @@ function wrong(ch){
   for(const k of ch){
     const v = value(k);
     if(!v) return k + ' cannot be left empty.';
-    if(k === 'MOBILE' && !v.split(/\s*[,\/;]\s*/).filter(Boolean).every(x => /^[6-9]\d{9}$/.test(tenDigit(x)))) return 'A mobile number has 10 digits. Put a comma between two numbers.';
+    if(k === 'MOBILE' && !v.split(/\s*[,\/;]\s*/).filter(Boolean).every(x => /^[6-9]\d{9}$/.test(tenDigit(x)))) return 'A mobile number has 10 digits.';
     if(k === 'PIN' && !/^[1-9]\d{5}$/.test(v)) return 'A PIN code has 6 digits.';
     if((k === 'DESTINATION' || k === 'TRANSPORT' || k === 'BROKER') && /['\u2019]/.test(v)) return k + ' with an apostrophe has to be set by hand inside Tally.';
   }
@@ -1501,6 +1552,7 @@ for(const el of document.querySelectorAll('input.pick')) el.addEventListener('cl
 const NOGST = 'NO GST';
 const $tr = $('tr'), T = {gst: $('t_gst'), name: $('t_name'), go: $('t_go'), info: $('t_info'), say: $('tsay')};
 let trFor = '', trBusy = false, TRS = 0;                           // TRS counts the openings, like SLIP
+let trSoon = false;                                                // opened on the cover, while the place was still checked
 function gstOk(g){                                                  // the last letter is a check digit
   if(!/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(g)) return false;
   const A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'; let sum = 0;
@@ -1508,29 +1560,40 @@ function gstOk(g){                                                  // the last 
   return A[(36 - sum % 36) % 36] === g[14];
 }
 function openTr(){
+  const soon = early();                                             // on the cover: what the PC allows is not known yet (said when it is)
   closeSlip();
-  if(!CAN.transport) return toast('NEW TRANSPORT is stopped until one ledger is checked in Tally.', 1);
+  if(!soon && !CAN.transport) return toast('NEW TRANSPORT is stopped until one ledger is checked in Tally.', 1);
   closeTr(); T.gst.value = T.name.value = ''; trReset(); $tr.classList.add('on');      // the last one may still be on its way: this one is free
+  if(soon){ trSoon = true; document.body.classList.add('lift'); }
   T.gst.focus();
 }
-function closeTr(){ $tr.classList.remove('on'); trFor = ''; trBusy = false; TRS++; }
+function closeTr(){ $tr.classList.remove('on'); trFor = ''; trBusy = false; trSoon = false; TRS++; }
 // CREATE NEW LEDGER: the shop's form opens inside the link, under a red cross; the cross (and the phone's Back) lead to the
 // first screen (owner 27-Dec 14:46: "here too a red cross on top; when I cut, back to the home page"). The link itself is never
 // left, so nothing has to be checked again on the way back. The form comes in by replace(): it adds no step to the phone's Back.
 const $form = $('form');
 function formGo(u){ const f = $('fframe'); try{ f.contentWindow.location.replace(u); }catch(e){ f.src = u; } }
 function openForm(){
-  if(!LISTS.qr) return;
+  const soon = early();                                             // on the cover: the sheet opens at once, the form comes in when the place is known
+  if(!soon && !LISTS.qr) return;
   closeSlip(); closeTr();
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  formGo(LISTS.qr); $form.classList.add('on');
+  if(soon) document.body.classList.add('lift'); else formGo(LISTS.qr);
+  $form.classList.toggle('load', soon); $form.classList.add('on');
+}
+function formCome(){                                                // the look has ended well: the form that was asked for on the cover
+  if(!$form.classList.contains('load')) return;
+  if(!LISTS.qr) return void closeForm();                            // (a shop without the form: there is nothing to show)
+  $form.classList.remove('load'); formGo(LISTS.qr);
 }
 function closeForm(){                                               // what was typed into it is gone with it, and it stops talking to its server
   if(!$form.classList.contains('on')) return false;
-  $form.classList.remove('on'); formGo('about:blank');
+  const empty = $form.classList.contains('load');
+  $form.classList.remove('on'); $form.classList.remove('load'); if(!empty) formGo('about:blank');
   return true;
 }
 $('fclose').onclick = () => { if(closeForm()) home(); };
+$('g_tra').onclick = openTr; $('g_led').onclick = openForm;        // the cover's two buttons are the real ones
 function trReset(){ trFor = ''; T.got = false; T.gst.readOnly = T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); $('t_no').classList.remove('on'); $('t_box').style.display = 'none'; T.name.value = ''; T.info.textContent = ''; T.go.disabled = true; T.go.textContent = 'CREATE TRANSPORT'; say(T.say, '', ''); }
 $('tclose').onclick = closeTr;
 function trLike(){                                                  // no number to compare: show the names that are there
@@ -1608,7 +1671,8 @@ const deep = () => [$form, $pick, $tr, $slip, $editbox].filter(x => x.classList.
 addEventListener('click', () => { touched(); while(steps < deep()) history.pushState(++steps, ''); });
 addEventListener('popstate', () => {
   const was = steps; steps = history.state || 0;
-  if(steps >= was || $gate.classList.contains('on') || $gate.classList.contains('quiet')) return;        // Forward; and behind the closed door (or the cover) nothing is thrown away
+  // Forward; and behind the closed door (or the cover) nothing is thrown away - but what was opened ON the cover is closed like any sheet
+  if(steps >= was || $gate.classList.contains('on') || ($gate.classList.contains('quiet') && !document.body.classList.contains('lift'))) return;
   const t = sheet();
   if(t === $form){ closeForm(); home(); }
   else if(t === $pick) closePick();
