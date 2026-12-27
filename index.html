@@ -223,6 +223,8 @@
       padding:14px 14px calc(16px + env(safe-area-inset-bottom));max-height:var(--see,88vh);overflow-y:auto;
       box-shadow:0 -8px 24px rgba(0,0,0,.45)}
   #tr.on{display:block}
+  /* asked for from inside the form (its own CREATE NEW TRANSPORT beside TRANSPORT, owner 27-Dec 15:49): the sheet lies ABOVE the form */
+  #tr.over{z-index:40}
   #tr h2{margin:0 0 3px;font-size:17px;color:#ffd84d;flex:1}
   .tagnew{display:inline-block;background:#ffd84d;color:#1d0b3d;font-size:11px;
           font-weight:700;border-radius:5px;padding:2px 6px;margin-left:6px;vertical-align:2px}
@@ -705,7 +707,7 @@ async function sync(now){
       if(OPEN && r.why === 'wifi' && Date.now() - (misses = misses || Date.now()) < 15000){ gate('wifi'); return; }
       return shut(r.why, r);
     }
-    misses = 0; lastGood = lastReal = Date.now(); CAN = r.can || {};
+    misses = 0; lastGood = lastReal = Date.now(); CAN = r.can || {}; formKeep();
     if(trSoon){                                                     // NEW TRANSPORT was opened on the cover, before the PC's word was known
       trSoon = false;
       if($tr.classList.contains('on') && !CAN.transport){ closeTr(); toast('NEW TRANSPORT is stopped until one ledger is checked in Tally.', 1); }
@@ -1597,21 +1599,24 @@ const NOGST = 'NO GST';
 const $tr = $('tr'), T = {gst: $('t_gst'), name: $('t_name'), go: $('t_go'), info: $('t_info'), say: $('tsay')};
 let trFor = '', trBusy = false, TRS = 0;                           // TRS counts the openings, like SLIP
 let trSoon = false;                                                // opened on the cover, while the place was still checked
+let trForm = 0, FORMS = 0;                                         // trForm: the form asked for this sheet (the number of that form's opening) - what is made goes back to it
 function gstOk(g){                                                  // the last letter is a check digit
   if(!/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(g)) return false;
   const A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'; let sum = 0;
   for(let i = 0; i < 14; i++){ const p = A.indexOf(g[i]) * (i % 2 + 1); sum += Math.floor(p / 36) + p % 36; }
   return A[(36 - sum % 36) % 36] === g[14];
 }
-function openTr(){
+function openTr(forForm){
+  forForm = forForm === true && $form.classList.contains('on');     // (a tap hands over its event: that is never the form)
   const soon = early();                                             // on the cover: what the PC allows is not known yet (said when it is)
   closeSlip();
   if(!soon && !CAN.transport) return toast('NEW TRANSPORT is stopped until one ledger is checked in Tally.', 1);
   closeTr(); T.gst.value = T.name.value = ''; trReset(); $tr.classList.add('on');      // the last one may still be on its way: this one is free
+  if(forForm){ trForm = FORMS; $tr.classList.add('over'); }
   if(soon){ trSoon = true; document.body.classList.add('lift'); }
   T.gst.focus();
 }
-function closeTr(){ $tr.classList.remove('on'); trFor = ''; trBusy = false; trSoon = false; TRS++; }
+function closeTr(){ $tr.classList.remove('on'); $tr.classList.remove('over'); trFor = ''; trBusy = false; trSoon = false; trForm = 0; TRS++; }
 // CREATE NEW LEDGER: the shop's form opens inside the link, under a red cross; the cross (and the phone's Back) lead to the
 // first screen (owner 27-Dec 14:46: "here too a red cross on top; when I cut, back to the home page"). The link itself is never
 // left, so nothing has to be checked again on the way back. The form comes in by replace(): it adds no step to the phone's Back.
@@ -1620,7 +1625,7 @@ function formGo(u){ const f = $('fframe'); try{ f.contentWindow.location.replace
 function openForm(){
   const soon = early();                                             // on the cover: the sheet opens at once, the form comes in when the place is known
   if(!soon && !LISTS.qr) return;
-  closeSlip(); closeTr();
+  closeSlip(); closeTr(); FORMS++;
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if(soon) document.body.classList.add('lift'); else formGo(LISTS.qr);
   $form.classList.toggle('load', soon); $form.classList.add('on');
@@ -1632,12 +1637,38 @@ function formCome(){                                                // the look 
 }
 function closeForm(){                                               // what was typed into it is gone with it, and it stops talking to its server
   if(!$form.classList.contains('on')) return false;
-  const empty = $form.classList.contains('load');
+  FORMS++; if(trForm) closeTr();                                    // the transport sheet it asked for goes with it
+  const empty = $form.classList.contains('load'); formCan = -1;     // (the next form says hello for itself)
   $form.classList.remove('on'); $form.classList.remove('load'); if(!empty) formGo('about:blank');
   return true;
 }
 $('fclose').onclick = () => { if(closeForm()) home(); };
 $('g_tra').onclick = openTr; $('g_led').onclick = openForm;        // the cover's two buttons are the real ones
+// The form's own CREATE NEW TRANSPORT (owner 27-Dec 15:49, on the form: "beside Transport, on the same line, a create-new-
+// transport button too"). The form is another site's page in the frame: it can only ASK. It is heard only when it is truly the
+// form that stands in this frame, and all it can ask for is the sheet that the first screen's own button opens. What is made
+// there - or was there already - goes back to it by name, and the form chooses it.
+const formAt = () => { try{ return new URL(LISTS.qr).origin; }catch(e){ return ''; } };
+function toForm(m){ try{ $('fframe').contentWindow.postMessage(Object.assign({pb: 1}, m), formAt()); }catch(e){} }
+const forForm = n => n && n === FORMS && $form.classList.contains('on');      // the form that asked still stands there
+// The button shows only beside a PC that tells the form's cloud of the transport (a PC of before does not: the form's server
+// would refuse that transport at SUBMIT). When the PC changes while a form stands open, that form is told.
+let formCan = -1;                                                   // what the form that stands there was told (-1: it has not said hello)
+const canForm = () => CAN.form ? 1 : 0;
+function formKeep(){ if(formCan >= 0 && $form.classList.contains('on') && formCan !== canForm()){ formCan = canForm(); toForm({can: formCan}); } }
+addEventListener('message', e => {
+  const at = formAt();
+  if(!at || e.origin !== at || e.source !== $('fframe').contentWindow || !e.data || e.data.pb !== 1) return;
+  if(!$form.classList.contains('on')) return;                       // (no form stands there: nobody is answered)
+  if(e.data.hello){ formCan = canForm(); return toForm({can: formCan}); }
+  if(e.data.ask !== 'transport') return;
+  if(!canForm()){ formCan = 0; return toForm({can: 0}); }         // (the PC is one of before by now: no sheet, the button goes)
+  if($tr.classList.contains('on') && trForm === FORMS) return T.gst.focus();      // its sheet lies open already: a second press wipes nothing that was typed
+  touched(); openTr(true);
+  // The tap was in the frame. The step for the phone's Back is made only if the browser counts that tap for this page too:
+  // a step made without one would make Back leave the link.
+  if(navigator.userActivation && navigator.userActivation.isActive) while(steps < deep()) history.pushState(++steps, '');
+});
 function trReset(){ trFor = ''; T.got = false; T.gst.readOnly = T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); $('t_no').classList.remove('on'); $('t_box').style.display = 'none'; T.name.value = ''; T.info.textContent = ''; T.go.disabled = true; T.go.textContent = 'CREATE TRANSPORT'; say(T.say, '', ''); }
 $('tclose').onclick = closeTr;
 function trLike(){                                                  // no number to compare: show the names that are there
@@ -1664,11 +1695,14 @@ T.gst.addEventListener('input', async () => {
   if(!gstOk(g)) return say(T.say, 'no', 'This GST number has a typing mistake. Check it once more.');
   trFor = g;
   T.info.textContent = 'Getting the name from GST\u2026';
-  const a = await press('gst', {gstin: g}, 60000);
+  const form = trForm;
+  const a = await press('gst', form ? {gstin: g, form: 1} : {gstin: g}, 60000);
   if(trFor !== g || !$tr.classList.contains('on') || (T.got && (up(T.name.value) || !a.name))) return;      // he typed on meanwhile, or this number has its answer already
   T.got = true; say(T.say, '', '');
   T.info.textContent = '';
   if(a.state !== 'ok'){ trFor = ''; T.go.textContent = 'TRY AGAIN'; T.go.disabled = false; return say(T.say, 'no', esc(a.state === 'unsure' ? 'No answer. Press TRY AGAIN.' : a.say)); }
+  if(a.have && a.nf && form) return say(T.say, 'no', '<b>Already in Tally \u00b7 it cannot be chosen</b>' + esc(a.have));      // (a closed one, or a quote in its name - no party may get it: the form does not get it either)
+  if(a.have && forForm(form)){ toForm({made: {n: a.have, g}, pick: 1}); closeTr(); return toast('Already in Tally: ' + a.have); }      // the form wanted a transport: it has it
   if(a.have) return say(T.say, 'ok', '<b>Already in Tally</b>' + esc(a.have));
   if(a.dead) return say(T.say, 'no', 'This GST number is ' + esc(a.status.toUpperCase()) + '. It cannot be used.');
   $('t_box').style.display = '';
@@ -1683,14 +1717,19 @@ T.go.onclick = async function go(){
   if(!trFor && !trBusy) return T.gst.dispatchEvent(new Event('input'));       // TRY AGAIN: the name was not found out
   const g = trFor, name = up(T.name.value).toUpperCase();
   if(trBusy || !g || name.length < 3) return;
-  const turn = TRS;
+  const turn = TRS, form = trForm;
   if(mustJoin()) return void sync(true);
   trBusy = true; T.go.disabled = true; T.go.classList.add('wait'); T.go.textContent = 'CREATING\u2026'; T.gst.disabled = T.name.disabled = true;
   say(T.say, '', '');
-  const a = await press('transport', {gstin: g, name}, 100000);
+  const a = await press('transport', form ? {gstin: g, name, form: 1} : {gstin: g, name}, 100000);
   const here = turn === TRS;
   if(here){ trBusy = false; T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); }
-  if(a.state === 'ok'){ if(here) closeTr(); return toast(a.already ? a.say : 'CREATED \u2713  ' + a.name); }
+  if(a.state === 'ok'){
+    if(form && a.nf){ if(here) closeTr(); return toast((a.already ? a.say : 'CREATED \u2713  ' + a.name) + ' \u00b7 it cannot be chosen', 1); }      // (as above: nothing goes to the form)
+    if(forForm(form)) toForm({made: {n: a.name, g: g === NOGST ? '' : g}, pick: here ? 1 : 0});      // (its sheet was shut meanwhile: in the form's list, not chosen)
+    if(here) closeTr();
+    return toast(a.already ? a.say : 'CREATED \u2713  ' + a.name);
+  }
   if(!here) return toast(name + ': ' + a.say, 1);
   T.go.textContent = 'CREATE TRANSPORT'; T.go.disabled = false;
   say(T.say, a.state === 'no' ? 'no' : 'ask', esc(a.say));
@@ -1718,7 +1757,8 @@ addEventListener('popstate', () => {
   // Forward; and behind the closed door (or the cover) nothing is thrown away - but what was opened ON the cover is closed like any sheet
   if(steps >= was || $gate.classList.contains('on') || ($gate.classList.contains('quiet') && !document.body.classList.contains('lift'))) return;
   const t = sheet();
-  if(t === $form){ closeForm(); home(); }
+  if($tr.classList.contains('on') && trForm) closeTr();             // the form's transport sheet lies above the form: it goes first
+  else if(t === $form){ closeForm(); home(); }
   else if(t === $pick) closePick();
   else if(t === $tr) closeTr();
   else if(t && EDITING() && !BUSY) $('e_back').onclick();
