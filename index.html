@@ -161,6 +161,30 @@
   #gate{position:fixed;top:0;right:0;bottom:0;left:0;z-index:90;background:#2b1055;display:none;flex-direction:column;
         align-items:center;justify-content:center;text-align:center;padding:26px 22px;overflow-y:auto}
   #gate.on{display:flex}
+  /* The place is being checked and no door with words stands on the screen: the page's own head stays (the title, the arrow
+     turning, the search box - he may type already), and below it the cover shows the two buttons, pale. Nothing of the list
+     can be seen through it. A door with words comes after ten seconds, or at once when it has something to say.
+     (Owner 27-Dec 14:39: "when I click the link, first PARTY BOLO comes. I do not want all this, the page must open directly.") */
+  #g_two{display:none}
+  #gate.quiet{display:block;padding:var(--hd,calc(112px + env(safe-area-inset-top))) 10px 0;text-align:left;overflow:hidden}
+  #gate.quiet>*{display:none !important}
+  #gate.quiet>#g_two{display:flex !important;opacity:.4;pointer-events:none}
+  body.wait header{z-index:92}
+  body.wait #live,body.wait #meta{visibility:hidden}
+  /* ... over an open sheet (a party, the form - the phone comes back from the pocket) the cover says nothing about the first
+     screen: it is plain, the arrow turns in its middle, and the head stays under it */
+  #g_spin{display:none;color:#c0b3e8}
+  #g_spin svg{display:block;width:30px;height:30px;animation:rf .7s linear infinite}
+  #gate.quiet.bare{display:flex;align-items:center;justify-content:center;padding:0}
+  #gate.quiet.bare>#g_two{display:none !important}
+  #gate.quiet.bare>#g_spin{display:block !important}
+  body.wait.under header{z-index:5}
+  /* CREATE NEW LEDGER: the shop's own form, inside the link, under a red cross (owner 27-Dec 14:46, on the form: "here too a red
+     cross on top; when I cut, back to the home page"). Before, the tap left the link for the form's own page. */
+  #form{position:fixed;top:var(--top,0px);left:0;right:0;bottom:var(--kb,0px);z-index:30;background:#2b1055;display:none;flex-direction:column}
+  #form.on{display:flex}
+  #form .ftop{flex:none;display:flex;justify-content:flex-end;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+  #fframe{flex:1 1 0;min-height:0;width:100%;border:0;background:#f4f4f2}
   #gate h2{margin:0 0 10px;font-size:23px;color:#ffd84d}
   #gate p{margin:0 0 14px;font-size:16px;line-height:1.55;color:#e4dcfb;max-width:420px}
   #gate .how{font-size:13.5px;color:#c0b3e8;text-align:left}
@@ -188,8 +212,8 @@
           font-weight:700;border-radius:5px;padding:2px 6px;margin-left:6px;vertical-align:2px}
 </style>
 </head>
-<body>
-<header>
+<body class="wait">
+<header id="head">
   <h1>PARTY BOLO <span class="live" id="live"></span><button class="rf" id="rf" aria-label="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M17.8 2.2v4.3h-4.3"/></svg></button></h1>
   <input id="q" autocomplete="off" autocorrect="off" autocapitalize="characters"
          spellcheck="false" maxlength="110" enterkeyhint="search" placeholder="party name  /  city  /  mobile no.">
@@ -199,13 +223,20 @@
 
 <div id="toast" role="status"></div>
 
-<div id="gate" class="on">
+<div id="gate" class="quiet">
+  <div class="newrow" id="g_two" aria-hidden="true"><button class="newbtn led" id="g_led" tabindex="-1"><b>CREATE<br>NEW LEDGER</b></button><button class="newbtn tra" tabindex="-1"><b>NEW TRANSPORT</b>GST or NO GST</button></div>
+  <div id="g_spin" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M17.8 2.2v4.3h-4.3"/></svg></div>
   <h2 id="g_h">PARTY BOLO</h2>
   <p id="g_p">Opening&hellip;</p>
   <p id="g_how" class="how"></p>
   <a id="g_tg" target="_blank" rel="noopener">OPEN TELEGRAM</a>
   <input id="g_key" style="display:none" placeholder="paste the full link here" autocomplete="off" spellcheck="false">
   <button id="g_go" class="big gold" style="display:none">TRY AGAIN</button>
+</div>
+
+<div id="form">
+  <div class="ftop"><button class="x" id="fclose" aria-label="close">&times;</button></div>
+  <iframe id="fframe" title="new ledger" allow="geolocation"></iframe>
 </div>
 
 <div id="pick">
@@ -541,6 +572,23 @@ const DOOR = {
          '1. Tap <b>OPEN TELEGRAM</b><br>2. There tap <b>START</b>, then <b>SHARE MY NUMBER</b><br>3. Come back here. It opens by itself.'],
 };
 let WHY = '';
+// The look without a door (owner 27-Dec 14:39: "first PARTY BOLO comes ... I do not want all this, the page must open directly").
+// While the place is checked the page's own head stays on the screen - title, the arrow turning, the search box - and the cover
+// below it shows the two buttons, pale: nothing of the list. The door with its words comes only when it has something to say:
+// a "no" (far, closed, the PC, no internet), the one-time step - or when the look takes longer than LOOK_MS. That holds for the
+// phone's own question "allow location?" too: the phone asks it itself; the door's word about it stands ready and shows with the door.
+const LOOK_MS = 10000;
+let LOOK_T = null;
+function veil(){
+  const h = $('head').offsetHeight, under = !!sheet();               // (a sheet lies open - a party, the form: the cover is plain, the head stays under it)
+  if(h) document.documentElement.style.setProperty('--hd', h + 'px');      // the cover's two buttons stand where the real ones will
+  $('g_led').style.display = stored('localStorage', 'pb_qr') === '0' ? 'none' : '';
+  $gate.classList.toggle('bare', under); document.body.classList.toggle('under', under);
+  $gate.classList.add('quiet'); document.body.classList.add('wait'); rfDraw();
+  if(!LOOK_T) LOOK_T = setTimeout(() => { LOOK_T = null; showLook(); }, LOOK_MS);
+}
+function unveil(){ clearTimeout(LOOK_T); LOOK_T = null; $gate.classList.remove('quiet'); $gate.classList.remove('bare'); document.body.classList.remove('wait'); document.body.classList.remove('under'); rfDraw(); }
+function showLook(){ if(WHY === 'look' && $gate.classList.contains('quiet')){ unveil(); $gate.classList.add('on'); } }
 function gate(why, r){
   const d = DOOR[why] || DOOR.net;
   WHY = why;
@@ -558,7 +606,8 @@ function gate(why, r){
   $('g_tg').style.display = d[2] === 3 ? 'block' : 'none';
   if(d[2] === 3) $('g_tg').href = 'https://t.me/' + CAN.reg + '?start=pb_' + CODE;      // (the print of this phone's number, never the number itself)
   $('g_go').textContent = d[2] === 2 ? 'OPEN' : why === 'denied' ? 'ALLOW LOCATION' : 'TRY AGAIN';
-  $gate.classList.add('on');
+  if(why === 'look' && !$gate.classList.contains('on')) return veil();      // no door stands there: none comes for a look
+  unveil(); $gate.classList.add('on');                                    // (a door that stands there, with its button or its news, keeps the screen while it looks)
 }
 function shut(why, r){
   OPEN = false; misses = 0; DOUBT = 0;
@@ -571,7 +620,7 @@ function shut(why, r){
   BASE = VER = AT = ''; BASE_ROWS = []; ROWS = []; LISTS = {}; BASE_LISTS = {};
   if(why === 'far' || why === 'hours' || why === 'wifi'){ PASS = ''; store('sessionStorage', 'pb_p', null); }
   store('sessionStorage', 'pb_d', null);
-  closeSlip(); closeTr(); closePick();
+  closeSlip(); closeTr(); closePick(); closeForm();
   $list.innerHTML = ''; $meta.textContent = ''; liveSay('');
   for(const e of [...Object.values(E), ...Object.values(F)]) e.value = '';
   for(const e of [$('sname'), $('sinfo'), $need, $out, $say, $plist, T.info]) e.textContent = '';
@@ -677,7 +726,8 @@ async function sync(now){
     const first = !OPEN;
     if(first) ACTIVE = Date.now();
     OPEN = true; WHY = '';
-    $gate.classList.remove('on');
+    $gate.classList.remove('on'); unveil();
+    if(stored('localStorage', 'pb_qr') !== (LISTS.qr ? '1' : '0')) store('localStorage', 'pb_qr', LISTS.qr ? '1' : '0');      // (which buttons the cover shows next time)
     if(first && location.hash) history.replaceState(history.state, '', location.pathname);
     if(first || fresh){
       const again = PICK && ROWS.find(x => x.n === PICK.n);
@@ -1123,9 +1173,9 @@ function metaLine(){
 // more than one in three seconds, whoever taps - and reads the ledgers saved since; the look that brings its answer brings
 // the time and the list. On the first screen it also takes a newer page, if there is one. Nothing is written anywhere.
 let RF = 0;
-function rfDraw(){ for(const id of ['rf', 'rf2']) $(id).classList.toggle('on', !!RF); }
+function rfDraw(){ for(const id of ['rf', 'rf2']) $(id).classList.toggle('on', !!RF || document.body.classList.contains('wait')); }      // (it also turns while the place is checked)
 async function refresh(){
-  if(RF || !OPEN) return;
+  if(RF || !OPEN || document.body.classList.contains('wait')) return;
   RF = Date.now(); rfDraw();
   try{
     const a = CAN.fresh ? await press('fresh', {t: Date.now()}, 8000) : null;      // (a PC of before does not know the word: the plain look; t: every tap is a request of its own)
@@ -1169,7 +1219,7 @@ function trTag(t){ return agentTransport(t) ? '<span class="atr">AGENT\u2019S TR
 function wire(hits){
   if($('newbtn')) $('newbtn').onclick = () => { const n = typedNew(); if(n) openNew(n); };
   $('newtra').onclick = openTr;
-  if($('newled')) $('newled').onclick = () => { location.href = LISTS.qr; };
+  if($('newled')) $('newled').onclick = openForm;
   for(const el of $list.querySelectorAll('.row')) el.onclick = () => openPick(hits[+el.dataset.i]);
 }
 let timer = null, typedAt = 0, warmAt = 0, warmT = null;
@@ -1275,7 +1325,7 @@ function slipText(){
   }else if(PICK) out.push(up(PICK.n) + (PICK.c ? ' , ' + PICK.c : ''));
   else return '';
   if(h) out.push('HASTE ' + h);
-  if(b) out.push('BY ' + b);
+  if(b) out.push(b + ' MAAL DIKHA RAHE HAI');                       // (owner 27-Dec 14:53: not "BY RAJU" - "RAJU MAAL DIKHA RAHE HAI"; the PC writes the card the same way)
   return out.join('\n');
 }
 function haste(){ return $hastebox.style.display === 'none' ? '' : up(F.haste.value).toUpperCase(); }
@@ -1464,6 +1514,23 @@ function openTr(){
   T.gst.focus();
 }
 function closeTr(){ $tr.classList.remove('on'); trFor = ''; trBusy = false; TRS++; }
+// CREATE NEW LEDGER: the shop's form opens inside the link, under a red cross; the cross (and the phone's Back) lead to the
+// first screen (owner 27-Dec 14:46: "here too a red cross on top; when I cut, back to the home page"). The link itself is never
+// left, so nothing has to be checked again on the way back. The form comes in by replace(): it adds no step to the phone's Back.
+const $form = $('form');
+function formGo(u){ const f = $('fframe'); try{ f.contentWindow.location.replace(u); }catch(e){ f.src = u; } }
+function openForm(){
+  if(!LISTS.qr) return;
+  closeSlip(); closeTr();
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  formGo(LISTS.qr); $form.classList.add('on');
+}
+function closeForm(){                                               // what was typed into it is gone with it, and it stops talking to its server
+  if(!$form.classList.contains('on')) return false;
+  $form.classList.remove('on'); formGo('about:blank');
+  return true;
+}
+$('fclose').onclick = () => { if(closeForm()) home(); };
 function trReset(){ trFor = ''; T.got = false; T.gst.readOnly = T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); $('t_no').classList.remove('on'); $('t_box').style.display = 'none'; T.name.value = ''; T.info.textContent = ''; T.go.disabled = true; T.go.textContent = 'CREATE TRANSPORT'; say(T.say, '', ''); }
 $('tclose').onclick = closeTr;
 function trLike(){                                                  // no number to compare: show the names that are there
@@ -1536,14 +1603,15 @@ document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.tag
 // ---------------------------------------------------------------- the phone's own Back closes what lies on top, not the link
 // One step for everything that lies open, made inside the tap that opened it: at a step made without a tap Chrome leaves the page.
 let steps = history.state || 0;
-const sheet = () => [$pick, $tr, $slip].find(x => x.classList.contains('on'));
-const deep = () => [$pick, $tr, $slip, $editbox].filter(x => x.classList.contains('on')).length + (EDITING() && SURE ? 1 : 0);
+const sheet = () => [$form, $pick, $tr, $slip].find(x => x.classList.contains('on'));
+const deep = () => [$form, $pick, $tr, $slip, $editbox].filter(x => x.classList.contains('on')).length + (EDITING() && SURE ? 1 : 0);
 addEventListener('click', () => { touched(); while(steps < deep()) history.pushState(++steps, ''); });
 addEventListener('popstate', () => {
   const was = steps; steps = history.state || 0;
-  if(steps >= was || $gate.classList.contains('on')) return;        // Forward; and behind the closed door nothing is thrown away
+  if(steps >= was || $gate.classList.contains('on') || $gate.classList.contains('quiet')) return;        // Forward; and behind the closed door (or the cover) nothing is thrown away
   const t = sheet();
-  if(t === $pick) closePick();
+  if(t === $form){ closeForm(); home(); }
+  else if(t === $pick) closePick();
   else if(t === $tr) closeTr();
   else if(t && EDITING() && !BUSY) $('e_back').onclick();
   else if(t) closeSlip();
