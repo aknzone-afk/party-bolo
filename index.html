@@ -18,10 +18,13 @@
   header{padding:14px 14px 10px;position:sticky;top:0;background:#2b1055;z-index:5;
          padding-top:calc(14px + env(safe-area-inset-top))}
   h1{margin:0 0 10px;font-size:19px;letter-spacing:.5px;color:#ffd84d}
+  /* beside the title: as of when the list is true (owner 27-Dec: no count of parties, "live" and the time is enough) */
+  .live{margin-left:4px;font-size:12px;font-weight:400;letter-spacing:0;color:#c0b3e8}
   #q{width:100%;padding:15px 14px;font-size:19px;border:0;border-radius:12px;
      background:#fff;color:#111;outline:none}
   #q::placeholder{color:#9b9b9b}
   #meta{margin-top:7px;font-size:12px;color:#c0b3e8;min-height:16px}
+  #meta:empty{display:none}                 /* nothing searched: the two buttons stand right under the search box */
   #list{padding:0 10px 30px}
   .row{background:#3d1d6e;border-radius:12px;padding:11px 13px;margin:8px 0;cursor:pointer}
   .row:active{background:#4c2785}
@@ -64,10 +67,33 @@
         box-shadow:0 -8px 24px rgba(0,0,0,.45);display:none;
         max-height:var(--see,88vh);overflow-y:auto}
   #slip.on{display:block}
+  /* A party of Tally fills the screen and its whole ledger stands on it (owner 27-Dec). The title line stays free for the
+     news line at the top; between the head and BY / SEND the details scroll, SEND never leaves the screen.
+     --top = where the screen begins while the keyboard is open (the page may have been pushed up under it) */
+  #slip.full{top:var(--top,0px);max-height:none;border-top:0;border-radius:0;box-shadow:none;flex-direction:column;
+             padding-top:calc(14px + env(safe-area-inset-top));overscroll-behavior:contain}   /* a drag on it does not move the page behind */
+  #slip.full.on{display:flex}
+  #slip.full>*{flex:none}
+  #slip.full>#smid{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -14px;padding:0 14px 6px;
+                   border-bottom:1px solid #4c2785}
+  #slip.full .nm{font-size:19px}
+  #slip.full .say{max-height:36vh;overflow-y:auto}
+  #stitle{display:none}
+  #slip.full #stitle{display:block}
+  #sinfo{display:none}
+  #slip.full #sinfo{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:baseline;
+                    margin-top:12px;padding:13px 2px 8px;border-top:1px solid #4c2785}
+  #sinfo .k{font-size:11.5px;color:#c0b3e8;letter-spacing:.4px}
+  #sinfo .v{font-size:16.5px;line-height:1.4;overflow-wrap:anywhere}
+  #sinfo .v.none{font-size:14px}
+  #sinfo .closed{grid-column:1/-1;justify-self:start;font-size:14px;padding:3px 8px}
   .shead{display:flex;align-items:flex-start;gap:10px}
   .shead .nm{flex:1}
-  .x{background:#3d1d6e;color:#fff;border:0;border-radius:9px;
-     font-size:18px;line-height:1;padding:7px 11px;cursor:pointer}
+  /* the cross: red and large, on every sheet the same (owner 27-Dec) */
+  .x{flex:none;background:#e5342b;color:#fff;border:0;border-radius:10px;height:40px;min-width:44px;
+     font-size:34px;font-weight:700;line-height:1;padding:0 0 5px;cursor:pointer}
+  .x:active{background:#b3241d}
+  .shead .ebtn,.shead .hbtn{flex:none;height:40px}
   .fld{margin-top:9px}
   .fld label{display:block;font-size:11.5px;color:#c0b3e8;margin:0 0 4px 2px;letter-spacing:.4px}
   .fld input{width:100%;padding:12px;font-size:17px;border:0;border-radius:10px;
@@ -151,20 +177,18 @@
       box-shadow:0 -8px 24px rgba(0,0,0,.45)}
   #tr.on{display:block}
   #tr h2{margin:0 0 3px;font-size:17px;color:#ffd84d;flex:1}
-  #whoami{font-size:11.5px;color:#9b8fd0;padding:4px 4px 30px;text-align:center}
   .tagnew{display:inline-block;background:#ffd84d;color:#1d0b3d;font-size:11px;
           font-weight:700;border-radius:5px;padding:2px 6px;margin-left:6px;vertical-align:2px}
 </style>
 </head>
 <body>
 <header>
-  <h1>PARTY BOLO</h1>
+  <h1>PARTY BOLO <span class="live" id="live"></span></h1>
   <input id="q" autocomplete="off" autocorrect="off" autocapitalize="characters"
          spellcheck="false" maxlength="110" enterkeyhint="search" placeholder="party name  /  city  /  mobile no.">
   <div id="meta"></div>
 </header>
 <div id="list"></div>
-<div id="whoami"></div>
 
 <div id="toast" role="status"></div>
 
@@ -199,13 +223,13 @@
 </div>
 
 <div id="slip">
+  <h1 id="stitle">PARTY BOLO <span class="live" id="live2"></span></h1>
   <div class="shead">
     <div class="nm" id="sname"></div>
     <button class="ebtn" id="etog" title="edit the ledger">EDIT</button>
     <button class="hbtn" id="htog" title="HASTE">H</button>
     <button class="x" id="sclose" aria-label="close">&times;</button>
   </div>
-  <div class="sub" id="ssub"></div>
   <div id="need"></div>
 
   <div id="newfields" style="display:none">
@@ -213,13 +237,8 @@
       <input id="f_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="110"></div>
   </div>
 
-  <div class="two" id="hbrow">
-    <div class="fld" id="hastebox"><label>HASTE &nbsp;(&#2361;&#2360;&#2381;&#2340;&#2375;)</label>
-      <input id="f_haste" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="name"></div>
-    <div class="fld"><label>BY &nbsp;(who is showing)</label>
-      <input id="f_by" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="name"></div>
-  </div>
-
+  <div id="smid">
+  <div id="sinfo"></div>
   <div id="editbox">
     <div class="fld"><label>BROKER</label>
       <input id="e_broker" class="pick" data-list="br" readonly></div>
@@ -242,6 +261,14 @@
     <div class="fld"><label>NAME</label>
       <input id="e_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
     <div class="hintline">GST number and PAN can only be changed inside Tally.</div>
+  </div>
+  </div>
+
+  <div class="two" id="hbrow">
+    <div class="fld" id="hastebox"><label>HASTE &nbsp;(&#2361;&#2360;&#2381;&#2340;&#2375;)</label>
+      <input id="f_haste" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="name"></div>
+    <div class="fld"><label>BY &nbsp;(who is showing)</label>
+      <input id="f_by" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="name"></div>
   </div>
 
   <div id="out"></div>
@@ -538,9 +565,9 @@ function shut(why, r){
   if(why === 'far' || why === 'hours' || why === 'wifi'){ PASS = ''; store('sessionStorage', 'pb_p', null); }
   store('sessionStorage', 'pb_d', null);
   closeSlip(); closeTr(); closePick();
-  $list.innerHTML = ''; $meta.textContent = '';
+  $list.innerHTML = ''; $meta.textContent = ''; liveSay('');
   for(const e of [...Object.values(E), ...Object.values(F)]) e.value = '';
-  for(const e of [$('sname'), $('ssub'), $need, $out, $say, $plist, T.info]) e.textContent = '';
+  for(const e of [$('sname'), $('sinfo'), $need, $out, $say, $plist, T.info]) e.textContent = '';
   if(document.activeElement && document.activeElement.blur && why !== 'key' && why !== 'wrong') document.activeElement.blur();
   gate(why, r);
 }
@@ -592,7 +619,7 @@ async function sync(now){
     const r = await knock(body, undefined, quiet);
     if(!r || (r.err && r.err !== 'key')){
       if((!OPEN ? WHY === 'look' || !WHY : Date.now() - lastGood > 60000) || (BASE && Date.now() - lastReal > STALE)) shut('net');
-      else if(OPEN) $meta.textContent = 'no internet\u2026';
+      else if(OPEN){ $meta.textContent = 'no internet\u2026'; liveSay(''); }
       return;
     }
     if(r.err === 'key') return shut('wrong');
@@ -651,7 +678,7 @@ async function sync(now){
         PICK = again;
         if(!EDITING()){ const c = $say.className, h = $say.innerHTML; slipHead(); build(); $say.className = c; $say.innerHTML = h; }
       }
-      draw(); meDraw();
+      draw();
       if(first) await takeDraft();
       if(first && !sheet()) $q.focus({preventScroll: true});
     }else metaLine();
@@ -701,7 +728,7 @@ async function press(kind, data, ms){
     let a = await once(kind, data, ms, same, old && Date.now() - old.at < 600000 ? old.id : '');
     if(a.late && old) a = await once(kind, data, ms, same, '');     // the old number came too late, nothing was done: now with a new one
     if(!LOOSE.has(same)) keepSent(same);                            // its end is known
-    if(a.join){ store('localStorage', 'pb_tg', null); meDraw(); }   // the shop PC does not know this phone (any more): its door comes with the next look
+    if(a.join) store('localStorage', 'pb_tg', null);                // the shop PC does not know this phone (any more): its door comes with the next look
     return a;
   }catch(e){ return {state: 'unsure', say: 'Something went wrong on this phone. Check before you press again.'}; }
   finally{ LIVE--; }
@@ -807,7 +834,7 @@ async function joinLook(now, sig){                                  // has the s
     }
     store('localStorage', 'pb_tg', JSON.stringify({n: String(a.me.n), m: String(a.me.m), d: DEV}));
     JOINQ = '';
-    meDraw(); build();
+    build();
     toast('JOINED \u2713  ' + a.me.n + ' ' + a.me.m);
     if(!OPEN) sync(true);                                           // the door opens now. Nothing is pressed by itself.
   }finally{ JOIN_BUSY = false; }
@@ -818,12 +845,8 @@ function joinWatch(){                                               // with ever
   const sig = CODE + ':' + j.join();
   if(sig !== JOIN_NO) joinLook(false, sig);
 }
-function meDraw(){
-  const me = tgGet() || meGet();
-  // (a phone that is not known shows nothing here: owner 26-Dec, "remove 'tell us who you are'". And there is nothing to tap
-  //  here: owner 27-Dec, "remove the option 'not you?'")
-  $('whoami').innerHTML = me ? 'you are <b>' + esc(me.n) + '</b> \u00b7 ' + esc(me.m) : '';
-}
+// Nothing stands at the foot of the page (owner 27-Dec: first "remove the option 'not you?'", an hour later "no need for
+// 'you are NAME NUMBER' either, remove it"). Who a phone is shows once, in the bar, when it joins - and under every card.
 $('g_tg').onclick = () => { JOIN_SEEN = Date.now(); $('g_p').textContent = 'Waiting for Telegram\u2026 Come back here after SHARE MY NUMBER.'; };
 
 // ---------------------------------------------------------------- finding a party
@@ -1073,8 +1096,14 @@ function silent(){                                                 // has Tally 
   const m = /^(\d\d):(\d\d)$/.exec(AT), d = new Date(), t = m && (d.getHours() * 60 + d.getMinutes() - m[1] * 60 - m[2] + 1440) % 1440;
   return m ? t > 10 && t < 1430 : AT.length > 5;
 }
+// Beside the title: "live HH:MM" = as of when the list is true (owner 27-Dec: "I do not want the count of parties; beside
+// PARTY BOLO write live and the time, that is enough"). Under the search box only what a search found, and the warning
+// when Tally has fallen silent - then, and without internet, nothing says "live".
+function liveSay(s){ $('live').textContent = $('live2').textContent = s; }
 function metaLine(){
-  $meta.textContent = (META || ROWS.length + ' parties') + (silent() ? ' \u00b7 Tally has not answered since ' + AT + ', newer ledgers are missing' : META ? '' : ' \u00b7 live ' + AT);
+  const late = silent();
+  $meta.textContent = [META, late ? 'Tally has not answered since ' + AT + ', newer ledgers are missing' : ''].filter(Boolean).join(' \u00b7 ');
+  liveSay(late || !AT ? '' : 'live ' + AT);
 }
 function row(r, i, byName, byNo){
   return '<div class="row" data-i="' + i + '"><div class="nm">' + hl(r.n, byName) + '</div>' +
@@ -1090,7 +1119,7 @@ function draw(){
   const res = search($q.value);
   if(!res){
     META = '';
-    $list.innerHTML = '<div class="hint">Type a party name, city or mobile number.<br>Not in the list? <b>+ FIRST VISIT NEW CUSTOMER</b><br>comes up right here.</div>' + newBtn(0);
+    $list.innerHTML = newBtn(0);                                    // (owner 27-Dec: no words here; the two buttons stand right under the search box)
     metaLine();
     return wire([]);
   }
@@ -1131,15 +1160,26 @@ const $hastebox = $('hastebox'), $htog = $('htog'), $etog = $('etog'), $need = $
 const GOING = new Set();                                           // parties whose SEND is still on its way
 let PICK = null, NEW = null, BUSY = false, SLIP = 0, SHOWN = 0;      // a party of Tally, or a first visit {name, mob}; SLIP counts the openings, SHOWN = when
 
+// A party of Tally fills the screen, and its whole ledger stands on it as this phone's list holds it (owner 27-Dec: "when I
+// choose a party it must open up to the top, in full screen, with its full detail below: the address, the broker, the
+// transport"). Nothing is asked of the PC or of Tally for it: only what the list carries stands here (the GST number is
+// not in the list).
+function whole(r){
+  const one = (k, v, c) => '<div class="k">' + k + '</div><div class="v' + (v ? c ? ' ' + c : '' : ' none') + '">' + (v || 'not filled') + '</div>';
+  const seen = ((r.lm || '') + '|' + (r.d || '')).replace(/[ .-]/g, ''), more = (r.m || []).filter(n => !seen.includes(n));      // a number that stands in the phone field alone
+  return (isClosed(r.n) ? '<div class="closed">CLOSED - do not bill</div>' : '') +
+    one('DESTINATION', esc(r.c), 'city') + one('TRANSPORT', r.t ? trTag(r.t) : '') + one('BROKER', esc(r.g), agent(r) ? 'agent' : '') +
+    one('MOBILE', esc(r.lm)) + (more.length ? one('PHONE', esc(more.join(', '))) : '') +
+    one('ADDRESS', (r.d || '').split(' | ').map(up).filter(Boolean).map(esc).join('<br>')) +
+    one('STATE', esc(r.s)) + one('PIN', esc(r.p));
+}
 function slipHead(){
   $('sname').innerHTML = esc(PICK.n);
-  $('ssub').innerHTML = (isClosed(PICK.n) ? '<span class="closed">CLOSED - do not bill</span>' : '') +
-    (PICK.c ? '<span class="city">' + esc(PICK.c) + '</span>' : '<span class="none">city not filled</span>') +
-    (agent(PICK) ? '<span class="agent">' + esc(agent(PICK)) + '</span>' : '') + (PICK.t ? trTag(PICK.t) : '') +
-    (PICK.m.length ? '<span>' + esc(PICK.m[0]) + '</span>' : '');
+  $('sinfo').innerHTML = whole(PICK);
 }
 function openPick(r){
   PICK = r; NEW = null;
+  $slip.classList.add('full');                                       // a party of Tally: the whole screen
   $('newfields').style.display = 'none';
   slipHead();
   show(isSurat(r.c));
@@ -1157,7 +1197,7 @@ function openNew(n){                                                // the next 
   $('newfields').style.display = n.name ? 'none' : '';
   F.name.value = '';
   newHead();
-  $('ssub').innerHTML = '';
+  $slip.classList.remove('full'); $('sinfo').innerHTML = '';         // a first visit has no ledger: the small sheet
   show(false);
   (n.name ? F.by : F.name).focus();                                 // at once: an iPhone opens the keyboard only inside the tap itself
 }
@@ -1167,7 +1207,7 @@ function show(haste){
   F.haste.value = ''; F.by.value = ''; SLIP++; SHOWN = Date.now();
   BUSY = false; $('e_back').disabled = false; $('e_save').classList.remove('wait');        // the last party may still be on its way: this one is free
   setHaste(haste);
-  $slip.classList.add('on'); $slip.scrollTop = 0;
+  $slip.classList.add('on'); $slip.scrollTop = $('smid').scrollTop = 0;
 }
 function setHaste(on){
   $hastebox.style.display = on ? '' : 'none';
@@ -1201,7 +1241,7 @@ function haste(){ return $hastebox.style.display === 'none' ? '' : up(F.haste.va
 function build(){
   const ed = EDITING(), t = ed ? '' : slipText();
   $etog.style.display = PICK && !BUSY ? '' : 'none';
-  $htog.style.display = $('hbrow').style.display = $('ssub').style.display = ed ? 'none' : '';
+  $htog.style.display = $('hbrow').style.display = $('sinfo').style.display = ed ? 'none' : '';
   $('b_send').style.display = ed ? 'none' : ''; $('b_edit').style.display = ed ? '' : 'none';
   if(BUSY) return;
   say($say, '', '');
@@ -1264,7 +1304,7 @@ function openEdit(){
   E.ADDRESS.style.height = '';
   $editbox.classList.add('on'); $etog.textContent = 'EDIT \u00d7';
   $need.classList.remove('on');
-  SURE = 0; build(); $slip.scrollTop = 0;
+  SURE = 0; build(); $slip.scrollTop = $('smid').scrollTop = 0;
 }
 function closeEdit(){ if(PICK) slipHead(); $editbox.classList.remove('on'); $etog.textContent = 'EDIT'; WAS = {}; SURE = 0; }
 $etog.onclick = () => { if(EDITING()){ closeEdit(); hint(); build(); } else openEdit(); };
@@ -1448,6 +1488,7 @@ function lift(){                                                   // open keybo
   const open = VIEW.scale < 1.05 && innerHeight - VIEW.height > 90, css = document.documentElement.style;
   css.setProperty('--kb', (open ? Math.max(0, Math.round(innerHeight - VIEW.height - VIEW.offsetTop)) : 0) + 'px');
   css.setProperty('--see', open ? Math.round(VIEW.height - 8) + 'px' : '88vh');
+  css.setProperty('--top', (open ? Math.max(0, Math.round(VIEW.offsetTop)) : 0) + 'px');      // a party's slip fills the screen: it begins where the screen begins
 }
 if(VIEW){ VIEW.addEventListener('resize', lift); VIEW.addEventListener('scroll', lift); }
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });    // "done" puts it away
