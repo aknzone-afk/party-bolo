@@ -725,7 +725,7 @@ async function sync(now){
     let fresh = false;
     if(r.b && r.b !== BASE){
       await answers();                                              // a whole list can take long on a poor line: no answer waits for it
-      if(OPEN && WAITING.size) return;                              // a press still waits: the new list comes right after its answer
+      if(OPEN && [...WAITING.keys()].some(id => !OWNQ.has(id))) return;      // a press of his still waits: the new list comes right after its answer
       const stop = FETCH = new AbortController(), t = setTimeout(() => stop.abort(), 45000);
       let z;                                                        // only with the pass of this phone, and never from the phone's own store
       try{ const g = await fetch(RELAY + '?b=' + r.b + '&p=' + encodeURIComponent(PASS), {signal: stop.signal, cache: 'no-store'}); if(!g.ok) return; z = await g.arrayBuffer(); }
@@ -800,9 +800,14 @@ const SENT = (() => { try{ return JSON.parse(stored('sessionStorage', 'pb_l') ||
 for(const k in SENT) Date.now() - SENT[k].at < 600000 ? LOOSE.set(k, SENT[k]) : delete SENT[k];      // the phone loaded the page anew in the middle of one: the same holds for it
 function keepSent(same, id){ if(id) SENT[same] = {id, at: Date.now()}; else delete SENT[same]; store('sessionStorage', 'pb_l', JSON.stringify(SENT)); }
 let LIVE = 0;                                                      // presses on their way
-async function press(kind, data, ms){
-  LIVE++;
+async function press(kind, data, ms, own){                         // own: the page asks by itself (a party's figures). Nothing is done by it, so it needs
+  LIVE++;                                                          // no number to be found again by, and it never cuts into the download of a list
   try{
+    if(own){                                                        // (its number is made here, so that it is known as the page's own while it waits)
+      const id = hex(crypto.getRandomValues(new Uint8Array(16)));
+      OWNQ.add(id);
+      try{ return await once(kind, data, ms, '', id, true); } finally{ OWNQ.delete(id); }
+    }
     const same = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([kind, data])))));      // no names are kept
     const old = LOOSE.get(same);
     let a = await once(kind, data, ms, same, old && Date.now() - old.at < 600000 ? old.id : '');
@@ -813,18 +818,23 @@ async function press(kind, data, ms){
   }catch(e){ return {state: 'unsure', say: 'Something went wrong on this phone. Check before you press again.'}; }
   finally{ LIVE--; }
 }
-async function once(kind, data, ms, same, known){
+let FIGHOLD = 0;                                                   // the relay was full: until then the page's own questions stand back
+async function once(kind, data, ms, same, known, own){
   const id = known || hex(crypto.getRandomValues(new Uint8Array(16)));
-  const loose = say => { LOOSE.set(same, {id, at: Date.now()}); return {state: 'unsure', say}; };
-  LOOSE.delete(same); keepSent(same, id);
+  const loose = say => { if(!own) LOOSE.set(same, {id, at: Date.now()}); return {state: 'unsure', say}; };
+  if(!own){ LOOSE.delete(same); keepSent(same, id); }
   await READY;
   // pressed in a sheet that was opened on the cover: it leaves when the look has ended - and not at all behind a door
   for(let i = 0; i < 600 && document.body.classList.contains('wait'); i++) await new Promise(f => setTimeout(f, 100));
   if(document.body.classList.contains('wait') || $gate.classList.contains('on')) return {state: 'no', say: 'Nothing was done.'};
   const z = await seal(Object.assign({id, kind, dev: DEV, me: meGet()}, data));
-  let r, tries = 3, back = 7;
+  let r, tries = 3, back = 7, room = own ? 0 : 5;
   for(;;){                                                         // the relay itself may have restarted this very second:
     r = await knock({op: 'put', id, z});                           // the PC finds it again within 15, nothing typed is lost
+    if(r && r.err === 'busy'){                                      // the relay holds a full minute of presses (what it refuses it has not taken: the same press may come again)
+      FIGHOLD = Date.now() + 60000;                                 // ... the page's own questions stand back for a minute,
+      if(room-- > 0){ await new Promise(f => setTimeout(f, 2000)); continue; }      // and HIS press waits ten seconds for room before it says so
+    }
     if(!(r ? (r.why === 'pc' || r.why === 'wifi') && OPEN && --back : --tries)) break;      // (the same patience for a Wi-Fi that blinked under the strict lock)
     await new Promise(f => setTimeout(f, r ? 2500 : 1500));
   }
@@ -841,7 +851,7 @@ async function once(kind, data, ms, same, known){
       done(loose('The PC did not answer. Check before you press again.'));
     }, 1000);
     WAITING.set(id, a => { clearInterval(t); done(a); });
-    if(FETCH && OPEN) FETCH.abort();                                // his press first; the new list right after its answer
+    if(FETCH && OPEN && !own) FETCH.abort();                        // his press first; the new list right after its answer
     PRESSED = Date.now(); clearTimeout(timer2); timer2 = setTimeout(sync, 300);
   });
 }
@@ -1292,7 +1302,7 @@ function tax(r, one){
 }
 function slipHead(){
   $('sname').innerHTML = esc(PICK.n);
-  $('sinfo').innerHTML = whole(PICK);
+  $('sinfo').innerHTML = whole(PICK) + figRows(PICK.n);
 }
 function openPick(r){
   PICK = r; NEW = null;
@@ -1301,6 +1311,40 @@ function openPick(r){
   slipHead();
   show(isSurat(r.c));
   if(hint()) F.haste.focus();
+  figAsk(r.n);
+}
+// Under the GST number: GR % and how long this party's money takes - nothing else (owner 27-Dec 15:53 "below the GST number
+// GR %, as my bills print it; below it the average payment time"; 17:27 "here ONLY these two: bill-wise and the statement go
+// to the Telegram group at SEND"). The list does not carry these. The
+// shop PC asks Tally for them when a party's screen has stood open for a moment - the small questions the outstanding
+// reminders ask every day - and keeps what it read. A phone asks ten times a minute at most, and not again for a party it
+// was told about within two minutes: leafing through the list asks nothing. Until the answer is here the screen ends with
+// the GST number as before, and without an answer it stays so. A PC of before (no CAN.fig) is asked nothing.
+const FIG = new Map();                                             // party -> {at: when this phone was told, f: what the PC said}
+const FIGASK = new Map();                                          // party -> when this phone last asked for its figures, answer or none
+const OWNQ = new Set();                                            // the numbers of the page's own questions that are on their way
+let FIGS = [];                                                     // when this phone asked
+function figRows(n){
+  const f = (FIG.get(n) || {}).f;
+  if(!f) return '';
+  const one = (k, v, none) => '<div class="k">' + k + '</div><div class="v' + (none ? ' none' : '') + '">' + v + '</div>';
+  // (no payment time, and the PC does not say that no money came: money came and none of it has a day to be counted in - nothing is said)
+  return one('GR %' + (f.old ? '<br>' + esc(f.at) : ''), esc(f.gr)) + (f.avg != null ? one('AVG PAYMENT', esc(String(f.avg)) + ' days') : f.np ? one('AVG PAYMENT', 'no payment yet', true) : '');
+}
+async function figAsk(n){
+  const had = FIG.get(n), slip = SLIP;
+  if(!CAN.fig || (had && Date.now() - had.at < 120000)) return;
+  await new Promise(f => setTimeout(f, 350));                       // he is leafing: a party he has left already is not asked for
+  if(SLIP !== slip || !PICK || PICK.n !== n) return;
+  if(Date.now() - (FIGASK.get(n) || 0) < 20000) return;             // asked a moment ago - its answer is on its way, or there were no figures: not again yet
+  if(Date.now() < FIGHOLD) return;                                  // the relay was full a moment ago: his presses first
+  FIGS = FIGS.filter(t => Date.now() - t < 60000);
+  if(FIGS.length >= 10) return;
+  FIGS.push(Date.now()); FIGASK.set(n, Date.now());
+  const a = await press('figures', {party: n, t: Date.now()}, 20000, true);        // a question of the page's own, not his press: see press()
+  if(a.state !== 'ok' || !a.f) return;                              // no figures: the screen stays as it is, nothing is said
+  FIG.set(n, {at: Date.now(), f: a.f});
+  if(PICK && PICK.n === n) slipHead();
 }
 function hint(){
   const on = !!PICK && isSurat(PICK.c) && agentTransport(PICK.t);
