@@ -1159,6 +1159,7 @@ function search(raw){
       if(!rest.length || r._k === rest.join('') || w.some((y, j) => !state[j] && !usual[j] && (behind || r._t.indexOf(y) < 0))) bystate.push(r);
       else perhaps.push(r);                                         // RAJASTHAN SAREES, NEW RAJASTHAN SAREES KOTA: that is a name too
     }
+    else if(keyFor(r.s) === k || (stateWords(r.s).all.length === 1 && theirs(r.s).at[0] === 2)) bystate.push(r);      // only a state, in one word: its parties (owner 28-Dec 03:28, on ASSAM: "when I search by the name of a state, its ledgers too")
   }
   const whole = starts.length + inside.length + bycity.length, hits = starts.concat(inside, words, bycity, bystate), p = plain(name);
   const some1 = new Set(hits), rest = new Map();                      // a city by its sound: UDEYPUR; and NASHIK is NASIK too, CHAKSU RAJ is CHAKSHU
@@ -1331,7 +1332,9 @@ function figRows(n){
   if(!f) return '';
   const one = (k, v, none) => '<div class="k">' + k + '</div><div class="v' + (none ? ' none' : '') + '">' + v + '</div>';
   // (no payment time, and the PC does not say that no money came: money came and none of it has a day to be counted in - nothing is said)
-  return one('GR %' + (f.old ? '<br>' + esc(f.at) : ''), esc(f.gr)) + (f.avg != null ? one('AVG PAYMENT', esc(String(f.avg)) + ' days') : f.np ? one('AVG PAYMENT', 'no payment yet', true) : '');
+  // (owner 28-Dec 03:19, at a party that has paid nothing: "no payment yet - then tell how many days have passed since the first bill was made")
+  const first = f.avg == null && f.np && Number.isInteger(f.fb) && f.fb >= 0 ? one('FIRST BILL', f.fb === 0 ? 'today' : f.fb === 1 ? '1 day ago' : f.fb + ' days ago', true) : '';
+  return one('GR %' + (f.old ? '<br>' + esc(f.at) : ''), esc(f.gr)) + (f.avg != null ? one('AVG PAYMENT', esc(String(f.avg)) + ' days') : f.np ? one('AVG PAYMENT', 'no payment yet', true) : '') + first;
 }
 async function figAsk(n){
   const had = FIG.get(n), slip = SLIP;
