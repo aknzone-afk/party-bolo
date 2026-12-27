@@ -20,6 +20,12 @@
   h1{margin:0 0 10px;font-size:19px;letter-spacing:.5px;color:#ffd84d}
   /* beside the title: as of when the list is true (owner 27-Dec: no count of parties, "live" and the time is enough) */
   .live{margin-left:4px;font-size:12px;font-weight:400;letter-spacing:0;color:#c0b3e8}
+  .rf{display:inline-flex;align-items:center;justify-content:center;width:40px;height:34px;margin:-9px 0 -7px 0;padding:0;border:0;
+      background:none;color:#c0b3e8;vertical-align:middle;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .rf svg{display:block;width:18px;height:18px}
+  .rf:active{color:#fff}
+  .rf.on svg{animation:rf .7s linear infinite}
+  @keyframes rf{to{transform:rotate(360deg)}}
   #q{width:100%;padding:15px 14px;font-size:19px;border:0;border-radius:12px;
      background:#fff;color:#111;outline:none}
   #q::placeholder{color:#9b9b9b}
@@ -183,7 +189,7 @@
 </head>
 <body>
 <header>
-  <h1>PARTY BOLO <span class="live" id="live"></span></h1>
+  <h1>PARTY BOLO <span class="live" id="live"></span><button class="rf" id="rf" aria-label="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M17.8 2.2v4.3h-4.3"/></svg></button></h1>
   <input id="q" autocomplete="off" autocorrect="off" autocapitalize="characters"
          spellcheck="false" maxlength="110" enterkeyhint="search" placeholder="party name  /  city  /  mobile no.">
   <div id="meta"></div>
@@ -223,7 +229,7 @@
 </div>
 
 <div id="slip">
-  <h1 id="stitle">PARTY BOLO <span class="live" id="live2"></span></h1>
+  <h1 id="stitle">PARTY BOLO <span class="live" id="live2"></span><button class="rf" id="rf2" aria-label="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M17.8 2.2v4.3h-4.3"/></svg></button></h1>
   <div class="shead">
     <div class="nm" id="sname"></div>
     <button class="ebtn" id="etog" title="edit the ledger">EDIT</button>
@@ -1105,6 +1111,24 @@ function metaLine(){
   $meta.textContent = [META, late ? 'Tally has not answered since ' + AT + ', newer ledgers are missing' : ''].filter(Boolean).join(' \u00b7 ');
   liveSay(late || !AT ? '' : 'live ' + AT);
 }
+// REFRESH beside the time (owner 27-Dec: "beside the time put a refresh button; if I ever want to refresh, I tap it").
+// The page looks by itself every few seconds; this asks NOW. The shop PC puts its one tiny question to Tally at once - never
+// more than one in three seconds, whoever taps - and reads the ledgers saved since; the look that brings its answer brings
+// the time and the list. On the first screen it also takes a newer page, if there is one. Nothing is written anywhere.
+let RF = 0;
+function rfDraw(){ for(const id of ['rf', 'rf2']) $(id).classList.toggle('on', !!RF); }
+async function refresh(){
+  if(RF || !OPEN) return;
+  RF = Date.now(); rfDraw();
+  try{
+    const a = CAN.fresh ? await press('fresh', {t: Date.now()}, 8000) : null;      // (a PC of before does not know the word: the plain look; t: every tap is a request of its own)
+    if(a && a.state === 'ok' && !a.ok) toast('Tally is busy' + (AT ? ' \u00b7 list of ' + AT : ''));
+    sync();
+    await new Promise(f => setTimeout(f, Math.max(0, 600 - (Date.now() - RF))));      // the eye must see that it turned
+  }finally{ RF = 0; rfDraw(); }
+  newest();
+}
+$('rf').onclick = $('rf2').onclick = refresh;
 function row(r, i, byName, byNo){
   return '<div class="row" data-i="' + i + '"><div class="nm">' + hl(r.n, byName) + '</div>' +
     '<div class="sub">' + (isClosed(r.n) ? '<span class="closed">CLOSED</span>' : '') +
@@ -1162,8 +1186,10 @@ let PICK = null, NEW = null, BUSY = false, SLIP = 0, SHOWN = 0;      // a party 
 
 // A party of Tally fills the screen, and its whole ledger stands on it as this phone's list holds it (owner 27-Dec: "when I
 // choose a party it must open up to the top, in full screen, with its full detail below: the address, the broker, the
-// transport"). Nothing is asked of the PC or of Tally for it: only what the list carries stands here (the GST number is
-// not in the list).
+// transport"). Nothing is asked of the PC or of Tally for it: only what the list carries stands here. At its end the GST
+// number, and the PAN where there is no GST number (owner 27-Dec: "add the GST number too - GST where there is GST, PAN
+// where there is PAN"; a PAN that already stands inside the GST number is not said twice). A list of a PC of before
+// carries neither: then nothing is said about them, not "not filled".
 function whole(r){
   const one = (k, v, c) => '<div class="k">' + k + '</div><div class="v' + (v ? c ? ' ' + c : '' : ' none') + '">' + (v || 'not filled') + '</div>';
   const seen = ((r.lm || '') + '|' + (r.d || '')).replace(/[ .-]/g, ''), more = (r.m || []).filter(n => !seen.includes(n));      // a number that stands in the phone field alone
@@ -1171,7 +1197,12 @@ function whole(r){
     one('DESTINATION', esc(r.c), 'city') + one('TRANSPORT', r.t ? trTag(r.t) : '') + one('BROKER', esc(r.g), agent(r) ? 'agent' : '') +
     one('MOBILE', esc(r.lm)) + (more.length ? one('PHONE', esc(more.join(', '))) : '') +
     one('ADDRESS', (r.d || '').split(' | ').map(up).filter(Boolean).map(esc).join('<br>')) +
-    one('STATE', esc(r.s)) + one('PIN', esc(r.p));
+    one('STATE', esc(r.s)) + one('PIN', esc(r.p)) + tax(r, one);
+}
+function tax(r, one){
+  if(!('gst' in r)) return '';
+  const gst = r.gst || '', pan = r.pan && !gst.includes(r.pan) ? r.pan : '';
+  return gst || pan ? (gst ? one('GST NO', esc(gst)) : '') + (pan ? one('PAN', esc(pan)) : '') : one('GST / PAN', '');
 }
 function slipHead(){
   $('sname').innerHTML = esc(PICK.n);
@@ -1247,8 +1278,7 @@ function build(){
   say($say, '', '');
   $('send').disabled = !t;
   if(ed) return editLook();
-  $out.style.display = '';
-  $out.textContent = t || 'write the party name';
+  $out.style.display = 'none'; $out.textContent = '';                // (owner 27-Dec: "the party name shows again under BY - no need, it stands at the top")
 }
 for(const k in F) F[k].addEventListener('input', build);
 let nameT = null;
