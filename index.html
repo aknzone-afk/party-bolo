@@ -48,6 +48,7 @@
   .mob span{color:#8ecdff}
   .none{color:#ff9d9d}
   .hint{padding:22px 16px;color:#b9abe4;font-size:15px;line-height:1.6;text-align:center}
+  .hint.tight{padding:12px 16px 2px}
   mark{background:#ffd84d;color:#111;border-radius:3px;padding:0 1px}
 
   .newrow{display:flex;gap:8px;margin:14px 2px 4px}
@@ -60,7 +61,7 @@
   .newbtn.led:active{background:#14402a}
   .newbtn.tra{border-color:#9fd0ff;color:#9fd0ff}
   .newbtn.tra:active{background:#15324f}
-  .newbtn.plus{display:block;width:calc(100% - 4px);margin:14px 2px 0;padding:14px 10px;overflow-wrap:anywhere}
+  .newbtn.plus{display:block;width:calc(100% - 4px);margin:12px 2px;padding:14px 10px;overflow-wrap:anywhere}
   .newbtn.plus b{font-size:16.5px;margin-bottom:3px}
   .newbtn.plus.now{background:#ffd84d;color:#1d0b3d;border-style:solid}
   .newbtn.plus.now:active{background:#e8c02f}
@@ -1091,10 +1092,16 @@ function typedNew(){
   if((l.match(/[A-Z]/g) || []).length > 2) return {name: q, mob: ''};
   return /^[6-9]\d{9}$/.test(no) && !/^\D*(\+|00)(?!0*91)\d{1,3}\D/.test(l) && !/^\D*(?!0|91)\d{1,3}[ -]+[6-9](?:[ -]?\d){9}\D*$/.test(l) ? {name: '', mob: no} : null;      // +977 98..., 977 98...: not without its country
 }
-function newBtn(found){
+// + FIRST VISIT stands right under what the search found; the parties that only sound the same come below it (owner
+// 27-Dec 14:03, on "PR MODI": "in place of 'These sound the same' put the +, this party if you want to write it, and the
+// suggestions under it"). It is filled only when there is nothing at all to choose from: beside suggestions it must not
+// draw the finger away from them (a misspelt old party would go out as NEW CUSTOMER).
+function plusBtn(found, calm){
   const n = typedNew();
-  return (n && !(n.mob && found) ? '<button class="newbtn plus' + (found ? '' : ' now') + '" id="newbtn"><b>+ FIRST VISIT NEW CUSTOMER</b>' + esc(n.name || n.mob) + '</button>' : '') +
-    '<div class="newrow">' + (LISTS.qr ? '<button class="newbtn led" id="newled"><b>CREATE<br>NEW LEDGER</b></button>' : '') +
+  return n && !(n.mob && found) ? '<button class="newbtn plus' + (calm ? '' : ' now') + '" id="newbtn"><b>+ FIRST VISIT NEW CUSTOMER</b>' + esc(n.name || n.mob) + '</button>' : '';
+}
+function twoBtns(){
+  return '<div class="newrow">' + (LISTS.qr ? '<button class="newbtn led" id="newled"><b>CREATE<br>NEW LEDGER</b></button>' : '') +
     '<button class="newbtn tra" id="newtra"><b>NEW TRANSPORT</b>GST or NO GST</button></div>';
 }
 let META = '';
@@ -1143,16 +1150,19 @@ function draw(){
   const res = search($q.value);
   if(!res){
     META = '';
-    $list.innerHTML = newBtn(0);                                    // (owner 27-Dec: no words here; the two buttons stand right under the search box)
+    $list.innerHTML = twoBtns();                                    // (owner 27-Dec: no words here; the two buttons stand right under the search box)
     metaLine();
     return wire([]);
   }
   const n = Math.min(res.hits.length, 60), hits = res.hits.slice(0, 60).concat(res.near), byNo = res.mode === 'mobile' ? res.needle : '', byName = byNo ? '' : res.needle;
   META = res.hits.length + ' found' + (res.hits.length > 60 ? ' (showing 60)' : '') + (byNo ? ' \u00b7 by mobile' : '') + (res.near.length ? ' \u00b7 ' + res.near.length + ' similar' : '');
   metaLine();
-  $list.innerHTML = (n ? '' : '<div class="hint none">' + (byNo ? 'This number is not on any party in Tally.' :
-      res.near.length ? 'Not in Tally by this spelling.<br>Is it one of these?' : 'Not in Tally by this name.<br>The mobile number may still find it.') + '</div>') +
-    hits.map((r, i) => (n && i === n ? '<div class="hint">These sound the same:</div>' : '') + row(r, i, byName, byNo)).join('') + newBtn(n);
+  const near = res.near.length, plus = plusBtn(n, n || near), rows = hits.map((r, i) => row(r, i, byName, byNo));
+  $list.innerHTML = rows.slice(0, n).join('') +                     // what was found; then the +; then what only sounds the same; then the two buttons
+    (n ? '' : '<div class="hint none' + (near ? ' tight' : '') + '">' + (byNo ? 'This number is not on any party in Tally.' :
+      near ? 'Not in Tally by this spelling.' : 'Not in Tally by this name.<br>The mobile number may still find it.') + '</div>') +
+    plus + (near && !n ? '<div class="hint tight">Is it one of these?</div>' : '') +
+    rows.slice(n).join('') + twoBtns();
   wire(hits);
 }
 function trTag(t){ return agentTransport(t) ? '<span class="atr">AGENT\u2019S TRANSPORT</span>' : '<span class="tr">' + esc(t) + '</span>'; }
