@@ -234,6 +234,7 @@
   #tr.on,#bro.on{display:block}
   /* asked for from inside the form (its own CREATE NEW TRANSPORT beside TRANSPORT, owner 27-Dec 15:49): the sheet lies ABOVE the form */
   #tr.over{z-index:40}
+  #bro.over{z-index:40}
   #tr h2,#bro h2{margin:0 0 3px;font-size:17px;color:#ffd84d;flex:1}
   .tagnew{display:inline-block;background:#ffd84d;color:#1d0b3d;font-size:11px;
           font-weight:700;border-radius:5px;padding:2px 6px;margin-left:6px;vertical-align:2px}
@@ -1672,17 +1673,20 @@ let trForm = 0, FORMS = 0;                                         // trForm: th
 // NEW BROKER (owner 28-Dec-2026: "as we make a new transport, we make a new group too - the one I also call broker"): a broker
 // is a group in Tally under SUNDRY DEBTORS. The sheet asks what Tally's own screen asks: the name, Add 1, Add 2.
 const $bro = $('bro'), B = {name: $('b_name'), add1: $('b_add1'), mob1: $('b_mob1'), mob2: $('b_mob2'), go: $('b_go'), info: $('b_info'), say: $('bsay')};
+let broForm = 0;                                                   // the form asked for NEW BROKER's sheet (the number of that form's opening), as trForm
 let broBusy = false, broSoon = false, BROS = 0;                    // BROS counts the openings, like TRS
 function broReset(){ B.name.disabled = B.add1.disabled = B.mob1.disabled = B.mob2.disabled = false; B.go.classList.remove('wait'); B.info.textContent = ''; B.go.disabled = true; B.go.textContent = 'CREATE BROKER'; say(B.say, '', ''); }
-function openBro(){
+function openBro(forForm){
+  forForm = forForm === true && $form.classList.contains('on');     // (a tap hands over its event: that is never the form)
   const soon = early();                                             // on the cover: what the PC allows is not known yet (said when it is)
   closeSlip(); closeTr();
   if(!soon && !CAN.broker) return toast('NEW BROKER is stopped until one ledger is checked in Tally.', 1);
   closeBro(); B.name.value = B.add1.value = B.mob1.value = B.mob2.value = ''; broReset(); $bro.classList.add('on');      // the last one may still be on its way: this one is free
+  if(forForm){ broForm = FORMS; $bro.classList.add('over'); }
   if(soon){ broSoon = true; document.body.classList.add('lift'); }
   B.name.focus();
 }
-function closeBro(){ $bro.classList.remove('on'); broBusy = false; broSoon = false; BROS++; }
+function closeBro(){ $bro.classList.remove('on'); $bro.classList.remove('over'); broBusy = false; broSoon = false; broForm = 0; BROS++; }
 $('bclose').onclick = closeBro;
 function broLike(){                                                 // the brokers that stand in Tally already, under what he types
   const k = keyFor(B.name.value), all = LISTS.br || [], same = k.length < 3 ? [] : all.filter(v => keyFor(v).indexOf(k) >= 0);
@@ -1697,16 +1701,20 @@ B.go.onclick = async function goBro(){
   const add2 = mobs.filter((m, i) => m && mobs.indexOf(m) === i).join(', ');
   if(broBusy || name.length < 3) return;
   if(mobs.some(m => m && !/^[6-9]\d{9}$/.test(m))) return void say(B.say, 'no', 'A mobile number has 10 digits.');
+  const form = broForm;                                             // (0: opened on the first screen; else the form that asked for it)
   const turn = BROS;
   if(mustJoin()) return void sync(true);
   broBusy = true; B.go.disabled = true; B.go.classList.add('wait'); B.go.textContent = 'CREATING\u2026'; B.name.disabled = B.add1.disabled = B.mob1.disabled = B.mob2.disabled = true;
   say(B.say, '', '');
-  const a = await press('broker', {name, add1, add2}, 100000);
+  const a = await press('broker', form ? {name, add1, add2, form: 1} : {name, add1, add2}, 100000);
   const here = turn === BROS;
   if(here){ broBusy = false; B.name.disabled = B.add1.disabled = B.mob1.disabled = B.mob2.disabled = false; B.go.classList.remove('wait'); }
   if(a.state === 'ok'){
+    const said = a.already ? a.say : 'CREATED \u2713  ' + a.name, lines = Array.isArray(a.add) ? a.add : [add1, add2];
+    if(form && a.nf){ if(here) closeBro(); return toast(said + ' \u00b7 it cannot be chosen', 1); }      // (a quote in its name, a blank at its end - no party may get it: the form does not get it either)
+    if(forForm(form)) toForm({madeB: {n: a.name, a: String(lines[0] || ''), m: String(lines[1] || '')}, pick: here ? 1 : 0});      // (its sheet was shut meanwhile: in the form's list, not chosen)
     if(here) closeBro();
-    return toast(a.already ? a.say : 'CREATED \u2713  ' + a.name);
+    return toast(said);
   }
   if(!here) return toast(name + ': ' + a.say, 1);
   B.go.textContent = 'CREATE BROKER'; B.go.disabled = false;
@@ -1756,8 +1764,8 @@ function formNear(){                                                // the form'
 }
 function closeForm(){                                               // what was typed into it is gone with it, and it stops talking to its server
   if(!$form.classList.contains('on')) return false;
-  FORMS++; if(trForm) closeTr();                                    // the transport sheet it asked for goes with it
-  const empty = $form.classList.contains('load'); formCan = -1;     // (the next form says hello for itself)
+  FORMS++; if(trForm) closeTr(); if(broForm) closeBro();                                    // the transport sheet it asked for goes with it
+  const empty = $form.classList.contains('load'); formBro = -1; formCan = -1;     // (the next form says hello for itself)
   $form.classList.remove('on'); $form.classList.remove('load'); if(!empty) formGo('about:blank');
   return true;
 }
@@ -1772,9 +1780,12 @@ function toForm(m){ try{ $('fframe').contentWindow.postMessage(Object.assign({pb
 const forForm = n => n && n === FORMS && $form.classList.contains('on');      // the form that asked still stands there
 // The button shows only beside a PC that tells the form's cloud of the transport (a PC of before does not: the form's server
 // would refuse that transport at SUBMIT). When the PC changes while a form stands open, that form is told.
+let formBro = -1;                                                   // the same for the form's CREATE NEW BROKER: a word of its own (hellob -> bro)
 let formCan = -1;                                                   // what the form that stands there was told (-1: it has not said hello)
+const canFormB = () => CAN.form && CAN.formb ? 1 : 0;              // this PC tells the form's cloud of a broker too (28-Dec)
 const canForm = () => CAN.form ? 1 : 0;
-function formKeep(){ if(formCan >= 0 && $form.classList.contains('on') && formCan !== canForm()){ formCan = canForm(); toForm({can: formCan}); } }
+function formKeep(){ if(formCan >= 0 && $form.classList.contains('on') && formCan !== canForm()){ formCan = canForm(); toForm({can: formCan}); }
+  if(formBro >= 0 && $form.classList.contains('on') && formBro !== canFormB()){ formBro = canFormB(); toForm({bro: formBro}); } }
 // The form asks where the parties of a pincode are booked to (owner 28-Dec 03:50, on the form: "when I enter the pincode, the
 // destination must stand there by itself"): the destination most of our own parties of that pincode have. One name out of
 // the list of destinations - nothing of any party.
@@ -1792,6 +1803,16 @@ addEventListener('message', e => {
   if(!$form.classList.contains('on')) return;                       // (no form stands there: nobody is answered)
   if(e.data.hello){ formCan = canForm(); return toForm({can: formCan}); }
   if(e.data.ask === 'pin'){ const pin = String(e.data.pin || '').replace(/\D/g, '').slice(0, 6); return toForm({pin, place: pinPlace(pin)}); }
+  // The form's CREATE NEW BROKER (owner 28-Dec-2026 ~18:23: "in the broker section ... add broker, it opens directly on a tap"):
+  // words of its own beside the transport's, so each button of the form lives by itself.
+  if(e.data.hellob){ formBro = canFormB(); return toForm({bro: formBro}); }
+  if(e.data.ask === 'broker'){
+    if(!canFormB()){ formBro = 0; return toForm({bro: 0}); }        // (the PC is one of before by now: no sheet, the button goes)
+    if($bro.classList.contains('on') && broForm === FORMS) return B.name.focus();      // its sheet lies open already: a second press wipes nothing that was typed
+    touched(); openBro(true);
+    if(navigator.userActivation && navigator.userActivation.isActive) while(steps < deep()) history.pushState(++steps, '');      // (as for the transport sheet)
+    return;
+  }
   if(e.data.ask !== 'transport') return;
   if(!canForm()){ formCan = 0; return toForm({can: 0}); }         // (the PC is one of before by now: no sheet, the button goes)
   if($tr.classList.contains('on') && trForm === FORMS) return T.gst.focus();      // its sheet lies open already: a second press wipes nothing that was typed
@@ -1892,6 +1913,7 @@ addEventListener('popstate', () => {
   if(steps >= was || $gate.classList.contains('on') || ($gate.classList.contains('quiet') && !document.body.classList.contains('lift'))) return;
   const t = sheet();
   if($tr.classList.contains('on') && trForm) closeTr();             // the form's transport sheet lies above the form: it goes first
+  else if($bro.classList.contains('on') && broForm) closeBro();      // (its broker sheet as well)
   else if(t === $form){ closeForm(); home(); }
   else if(t === $pick) closePick();
   else if(t === $tr) closeTr();
