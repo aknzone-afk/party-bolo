@@ -158,7 +158,7 @@
   #ptitle{font-size:12px;color:#c0b3e8;letter-spacing:.5px;margin:9px 2px 0}
   .fld textarea{width:100%;padding:12px;font-size:16px;border:0;border-radius:10px;background:#fff;color:#111;
                 outline:none;font-family:inherit;line-height:1.4;resize:vertical;min-height:104px}
-  #editbox input.pick{padding-right:32px;cursor:pointer;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23552f96' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center/12px 8px}
+  #editbox input.pick,#newfields input.pick{padding-right:32px;cursor:pointer;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23552f96' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center/12px 8px}
   #t_gst{flex:1;min-width:0}
   #t_gst[readonly]{background:#d9d2ea;color:#4a3a70}
   #t_no{flex:none;padding:0 14px;font-size:15px;font-weight:700;border-radius:10px;cursor:pointer;
@@ -200,7 +200,10 @@
   #form{position:fixed;top:var(--top,0px);left:0;right:0;bottom:var(--kb,0px);z-index:30;background:#2b1055;display:none;flex-direction:column}
   #form.on{display:flex}
   #form .ftop{flex:none;display:flex;justify-content:flex-end;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
-  #fframe{flex:1 1 0;min-height:0;width:100%;border:0;background:#f4f4f2}
+  #fframe{flex:1 1 0;min-height:0;width:100%;border:0;background:#f4f6f3}
+  /* (owner 28-Dec 03:45: "first a white page comes, then the form - I want the form directly". Until the form had loaded the
+     frame wore a light ground of its own; now it wears the form's own ground, light or dark as the phone is set) */
+  @media (prefers-color-scheme:dark){#fframe{background:#121614}}
   #gate h2{margin:0 0 10px;font-size:23px;color:#ffd84d}
   #gate p{margin:0 0 14px;font-size:16px;line-height:1.55;color:#e4dcfb;max-width:420px}
   #gate .how{font-size:13.5px;color:#c0b3e8;text-align:left}
@@ -290,8 +293,12 @@
   <div id="need"></div>
 
   <div id="newfields" style="display:none">
-    <div class="fld"><label>PARTY NAME , CITY</label>
+    <div class="fld"><label>PARTY NAME</label>
       <input id="f_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="110"></div>
+    <div class="fld"><label>DESTINATION</label>
+      <input id="f_dest" class="pick" data-list="ds" data-none="1" readonly></div>
+    <div class="fld"><label>MOBILE NUMBER</label>
+      <input id="f_mob" inputmode="numeric" autocomplete="off" maxlength="14"></div>
   </div>
 
   <div id="smid">
@@ -751,7 +758,7 @@ async function sync(now){
     const first = !OPEN;
     if(first) ACTIVE = Date.now();
     OPEN = true; WHY = '';
-    $gate.classList.remove('on'); unveil(); formCome();
+    $gate.classList.remove('on'); unveil(); formCome(); formNear();
     if(stored('localStorage', 'pb_qr') !== (LISTS.qr ? '1' : '0')) store('localStorage', 'pb_qr', LISTS.qr ? '1' : '0');      // (which buttons the cover shows next time)
     if(first && location.hash) history.replaceState(history.state, '', location.pathname);
     if(first || fresh){
@@ -1273,12 +1280,12 @@ $q.addEventListener('input', () => {
   typedAt = Date.now(); clearTimeout(timer);
   timer = setTimeout(() => { scrollTo(0, 0); draw(); }, 60);
   const n = NEW && NEW.name && !BUSY && typedNew();                 // he corrects the name up here while the sheet is open
-  if(n && n.name){ NEW = n; newHead(); build(); }
+  if(n && n.name){ if(F.name.value === NEW.name) F.name.value = n.name; NEW = n; build(); }      // (a name he changed in its own box is his: it stays)
 });
 $q.addEventListener('focus', () => { if($q.value) $q.select(); });
 
 // ---------------------------------------------------------------- the slip
-const F = {name: $('f_name'), haste: $('f_haste'), by: $('f_by')};
+const F = {name: $('f_name'), dest: $('f_dest'), mob: $('f_mob'), haste: $('f_haste'), by: $('f_by')};
 const $hastebox = $('hastebox'), $htog = $('htog'), $etog = $('etog'), $need = $('need'), $say = $('ssay');
 const GOING = new Set();                                           // parties whose SEND is still on its way
 let PICK = null, NEW = null, BUSY = false, SLIP = 0, SHOWN = 0;      // a party of Tally, or a first visit {name, mob}; SLIP counts the openings, SHOWN = when
@@ -1332,9 +1339,11 @@ function figRows(n){
   if(!f) return '';
   const one = (k, v, none) => '<div class="k">' + k + '</div><div class="v' + (none ? ' none' : '') + '">' + v + '</div>';
   // (no payment time, and the PC does not say that no money came: money came and none of it has a day to be counted in - nothing is said)
-  // (owner 28-Dec 03:19, at a party that has paid nothing: "no payment yet - then tell how many days have passed since the first bill was made")
-  const first = f.avg == null && f.np && Number.isInteger(f.fb) && f.fb >= 0 ? one('FIRST BILL', f.fb === 0 ? 'today' : f.fb === 1 ? '1 day ago' : f.fb + ' days ago', true) : '';
-  return one('GR %' + (f.old ? '<br>' + esc(f.at) : ''), esc(f.gr)) + (f.avg != null ? one('AVG PAYMENT', esc(String(f.avg)) + ' days') : f.np ? one('AVG PAYMENT', 'no payment yet', true) : '') + first;
+  // (owner 28-Dec 04:21, with AKN CHAT's reminder before him - "Sabse purana baaki bill: 62 din ka": "a third point: the oldest pending bill ... and
+  // under GR and the average on the party's screen too". The PC counts it as AKN CHAT does. It took the place of the days since the first bill
+  // of a party that has paid nothing - his word of 03:19, the same number - so nothing stands twice.)
+  const op = Number.isInteger(f.op) ? one('OLDEST<br>PENDING BILL', f.op < 0 ? 'no pending bill' : f.op === 0 ? 'today' : f.op === 1 ? '1 day' : f.op + ' days', f.op < 0) : '';
+  return one('GR %' + (f.old ? '<br>' + esc(f.at) : ''), esc(f.gr)) + (f.avg != null ? one('AVG PAYMENT', esc(String(f.avg)) + ' days') : f.np ? one('AVG PAYMENT', 'no payment yet', true) : '') + op;
 }
 async function figAsk(n){
   const had = FIG.get(n), slip = SLIP;
@@ -1357,11 +1366,13 @@ function hint(){
   $need.classList.toggle('on', on);
   return on;
 }
-function newHead(){ $('sname').innerHTML = esc(NEW.name || NEW.mob) + ' <span class="tagnew">NEW CUSTOMER</span>'; }
-function openNew(n){                                                // the next and only question is BY
+function newHead(){ $('sname').innerHTML = '<span class="tagnew">NEW CUSTOMER</span>'; }      // (the name stands in its own box now: not twice)
+// FIRST VISIT (owner 28-Dec 03:54-03:57: "a box must open on top, PARTY NAME, with what I wrote in it; under it DESTINATION, under
+// it MOBILE NUMBER ... and BY too. Nothing is mandatory: as much as I wrote, that much I can send")
+function openNew(n){
   PICK = null; NEW = n;
-  $('newfields').style.display = n.name ? 'none' : '';
-  F.name.value = '';
+  $('newfields').style.display = '';
+  F.name.value = n.name || ''; F.dest.value = ''; F.mob.value = n.mob || '';
   newHead();
   $slip.classList.remove('full'); $('sinfo').innerHTML = '';         // a first visit has no ledger: the small sheet
   show(false);
@@ -1392,10 +1403,10 @@ $('sclose').onclick = closeSlip;
 function slipText(){
   const out = [], h = haste(), b = up(F.by.value).toUpperCase();
   if(NEW){
-    const name = NEW.name || up(F.name.value).toUpperCase();
-    if(name.length < 3) return '';
-    out.push(name);
-    if(NEW.mob) out.push(NEW.mob);
+    const first = [up(F.name.value).toUpperCase(), up(F.dest.value).toUpperCase()].filter(Boolean).join(' , '), mob = F.mob.value.replace(/\D/g, '');
+    if(!first && !mob && !h && !b) return '';                       // (nothing written at all: there is nothing to send)
+    if(first) out.push(first);
+    if(mob) out.push(mob);
     out.push('NEW CUSTOMER');
   }else if(PICK) out.push(up(PICK.n) + (PICK.c ? ' , ' + PICK.c : ''));
   else return '';
@@ -1436,9 +1447,9 @@ $('send').onclick = async function go(){
   if(BUSY || !slipText() || Math.abs(Date.now() - SHOWN) < 500) return;      // a party tapped twice: SEND came up under his finger
   if(mustJoin()) return void sync(true);                             // (not known any more: its door comes, nothing at SEND)
   const data = {haste: haste(), by: up(F.by.value)};
-  if(NEW) data.new = {name: NEW.name || up(F.name.value), mob: NEW.mob};
+  if(NEW) data.new = {name: up(F.name.value), city: up(F.dest.value), mob: F.mob.value.replace(/\D/g, '')};
   else data.party = PICK.n;
-  const whom = up(NEW ? data.new.name : PICK.n).toUpperCase(), going = 'SENDING\u2026  ' + whom;
+  const whom = up(NEW ? data.new.name || data.new.city || data.new.mob || 'NEW CUSTOMER' : PICK.n).toUpperCase(), going = 'SENDING\u2026  ' + whom;
   if(GOING.has(whom)) return say($say, 'ask', 'This one is still on its way. Wait for the answer.');
   GOING.add(whom);
   BAD = BAD.filter(x => !x.startsWith(whom + ': '));                 // sent again: what stood there in red about it has been read
@@ -1574,7 +1585,8 @@ function drawPick(){
   if(q && !hits.length) hits = sounds(typed, all);
   const free = pickFor.dataset.list === 'ds';                       // only a city may be new
   $('ptitle').textContent = hits.length + ' of ' + all.length + (hits.length > 300 ? ' \u00b7 type to find' : '');
-  $plist.innerHTML = (free && q.length > 1 && !all.some(v => keyFor(v) === q)
+  $plist.innerHTML = (pickFor.dataset.none && pickFor.value && !q ? '<div class="use" data-v="">NO DESTINATION</div>' : '') +      // (a first visit: nothing is mandatory - what was chosen can be taken away again)
+    (free && q.length > 1 && !all.some(v => keyFor(v) === q)
       ? '<div class="use" data-v="' + esc(typed.toUpperCase()) + '">use \u201c' + esc(typed.toUpperCase()) + '\u201d (new city)</div>' : '') +
     (hits.slice(0, 300).map(v => '<div data-v="' + esc(v) + '">' + esc(v) + '</div>').join('') ||
      (free ? '' : '<div>not in Tally' + (pickFor.dataset.list === 'tr' ? ' \u2014 make it with NEW TRANSPORT first' : '') + '</div>'));
@@ -1638,6 +1650,12 @@ function formCome(){                                                // the look 
   if(!LISTS.qr) return void closeForm();                            // (a shop without the form: there is nothing to show)
   $form.classList.remove('load'); formGo(LISTS.qr);
 }
+function formNear(){                                                // the form's site is greeted once the place is known: its page then needs no handshake at the tap
+  const at = formAt();
+  if(!at || formNear.at === at) return;
+  formNear.at = at;
+  try{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = at; document.head.appendChild(l); }catch(e){}
+}
 function closeForm(){                                               // what was typed into it is gone with it, and it stops talking to its server
   if(!$form.classList.contains('on')) return false;
   FORMS++; if(trForm) closeTr();                                    // the transport sheet it asked for goes with it
@@ -1659,11 +1677,23 @@ const forForm = n => n && n === FORMS && $form.classList.contains('on');      //
 let formCan = -1;                                                   // what the form that stands there was told (-1: it has not said hello)
 const canForm = () => CAN.form ? 1 : 0;
 function formKeep(){ if(formCan >= 0 && $form.classList.contains('on') && formCan !== canForm()){ formCan = canForm(); toForm({can: formCan}); } }
+// The form asks where the parties of a pincode are booked to (owner 28-Dec 03:50, on the form: "when I enter the pincode, the
+// destination must stand there by itself"): the destination most of our own parties of that pincode have. One name out of
+// the list of destinations - nothing of any party.
+function pinPlace(pin){
+  if(!/^\d{6}$/.test(pin)) return '';
+  const n = new Map();
+  for(const r of ROWS) if(String(r.p) === pin && r.c) n.set(r.c, (n.get(r.c) || 0) + 1);
+  let best = '';
+  for(const [c, k] of n) if(!best || k > n.get(best)) best = c;
+  return best;
+}
 addEventListener('message', e => {
   const at = formAt();
   if(!at || e.origin !== at || e.source !== $('fframe').contentWindow || !e.data || e.data.pb !== 1) return;
   if(!$form.classList.contains('on')) return;                       // (no form stands there: nobody is answered)
   if(e.data.hello){ formCan = canForm(); return toForm({can: formCan}); }
+  if(e.data.ask === 'pin'){ const pin = String(e.data.pin || '').replace(/\D/g, '').slice(0, 6); return toForm({pin, place: pinPlace(pin)}); }
   if(e.data.ask !== 'transport') return;
   if(!canForm()){ formCan = 0; return toForm({can: 0}); }         // (the PC is one of before by now: no sheet, the button goes)
   if($tr.classList.contains('on') && trForm === FORMS) return T.gst.focus();      // its sheet lies open already: a second press wipes nothing that was typed
@@ -1672,6 +1702,9 @@ addEventListener('message', e => {
   // a step made without one would make Back leave the link.
   if(navigator.userActivation && navigator.userActivation.isActive) while(steps < deep()) history.pushState(++steps, '');
 });
+// A number we have (owner 28-Dec 03:46, at a number that stands in Tally as XXXX: "even when it is already in Tally the name must
+// come, and then: already in Tally as - whatever that transport is called"): the name the GST site gives it, then Tally's.
+const inTally = a => (a.gname ? '<b>' + esc(a.gname) + '</b>' : '') + 'Already in Tally as ' + esc(a.have);
 function trReset(){ trFor = ''; T.got = false; T.gst.readOnly = T.gst.disabled = T.name.disabled = false; T.go.classList.remove('wait'); $('t_no').classList.remove('on'); $('t_box').style.display = 'none'; T.name.value = ''; T.info.textContent = ''; T.go.disabled = true; T.go.textContent = 'CREATE TRANSPORT'; say(T.say, '', ''); }
 $('tclose').onclick = closeTr;
 function trLike(){                                                  // no number to compare: show the names that are there
@@ -1704,9 +1737,9 @@ T.gst.addEventListener('input', async () => {
   T.got = true; say(T.say, '', '');
   T.info.textContent = '';
   if(a.state !== 'ok'){ trFor = ''; T.go.textContent = 'TRY AGAIN'; T.go.disabled = false; return say(T.say, 'no', esc(a.state === 'unsure' ? 'No answer. Press TRY AGAIN.' : a.say)); }
-  if(a.have && a.nf && form) return say(T.say, 'no', '<b>Already in Tally \u00b7 it cannot be chosen</b>' + esc(a.have));      // (a closed one, or a quote in its name - no party may get it: the form does not get it either)
+  if(a.have && a.nf && form) return say(T.say, 'no', inTally(a) + ' \u00b7 it cannot be chosen');      // (a closed one, or a quote in its name - no party may get it: the form does not get it either)
   if(a.have && forForm(form)){ toForm({made: {n: a.have, g}, pick: 1}); closeTr(); return toast('Already in Tally: ' + a.have); }      // the form wanted a transport: it has it
-  if(a.have) return say(T.say, 'ok', '<b>Already in Tally</b>' + esc(a.have));
+  if(a.have) return say(T.say, 'ok', inTally(a));
   if(a.dead) return say(T.say, 'no', 'This GST number is ' + esc(a.status.toUpperCase()) + '. It cannot be used.');
   $('t_box').style.display = '';
   T.name.value = a.name || '';
