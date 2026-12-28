@@ -574,11 +574,17 @@ async function knock(body, ms, quiet){
 
 // ---------------------------------------------------------------- the closed door
 const DOOR = {
-  look: ['PARTY BOLO', 'Checking that you are at the shop\u2026'],
-  hours: ['CLOSED NOW', 'This link works from 10:00 AM to 8:30 PM.'],
+  // Owner 28-Dec-2026 (about 04:50): "somebody who opens it before 10 or after 8:30 is not let in - no need to tell him that the
+  // time is over or when it opens. Somebody far away is not let in either - no need to tell him that he is far. Just show a
+  // simple error page, no justification of any kind." The two doors that refuse - the hour, the place - read ERROR and not a
+  // word more: no hours, no shop, no distance. The page still knows which one stands (WHY) and does what it always did: at ten
+  // it opens by itself; far away it looks again by itself and on TRY AGAIN (a phone AT the shop whose place came out wrong
+  // needs that button). The look and ALLOW LOCATION do not name the shop either.
+  look: ['PARTY BOLO', 'Opening\u2026'],
+  hours: ['ERROR', ''],
   pc: ['SHOP PC DOES NOT ANSWER', 'It is off, or its internet is down. This link opens by itself when the PC is back. If it stays like this, tell the owner.'],
   net: ['NO INTERNET', 'The phone cannot reach the shop. It tries again by itself.'],
-  far: ['NOT AT THE SHOP', 'This link works only at B.B. Synthetics, Sai Krupa Market.', 1],
+  far: ['ERROR', '', 1],
   wifi: ['CONNECT TO THE SHOP WI-FI', 'This link works only on the Wi-Fi of B.B. Synthetics. Connect this phone to it; the link then opens by itself.'],
   vague: ['WHERE ARE YOU?', 'The phone is not sure enough where it is.', 1,
           'Turn on <b>Wi-Fi</b> (no need to connect it) and <b>Precise Location</b>, then try again.<br>' +
@@ -586,7 +592,7 @@ const DOOR = {
           '<b>Android:</b> Settings \u2192 Location on. Then Apps \u2192 Chrome \u2192 Permissions \u2192 Location \u2192 Use precise location on.'],
   nofix: ['WHERE ARE YOU?', 'The phone did not find its place. Turn on Location and Wi-Fi, then try again.', 1,
           'Opened it inside Telegram or WhatsApp? Open it in Chrome or Safari.'],
-  denied: ['ALLOW LOCATION', 'This link works only at the shop, so the phone has to show where it is.', 1,
+  denied: ['ALLOW LOCATION', '', 1,
            '<b>iPhone:</b> Settings \u2192 Privacy &amp; Security \u2192 Location Services \u2192 Safari Websites \u2192 While Using, Precise Location on.<br>' +
            '<b>Android:</b> tap the sign left of the address \u2192 Permissions \u2192 Location \u2192 Allow.<br>' +
            'Opened it inside Telegram or WhatsApp? Open it in Safari or Chrome.'],
@@ -625,9 +631,7 @@ function gate(why, r){
   if((why === 'denied' || why === 'nofix') && HEX) history.replaceState(history.state, '', location.pathname + '#k=' + HEX);
   else if(why !== 'look' && location.hash) history.replaceState(history.state, '', location.pathname);
   $('g_h').textContent = d[0];
-  let p = d[1];
-  if(why === 'far' && r && r.m) p += ' You are about ' + (r.m < 1000 ? Math.round(r.m / 50) * 50 + ' m' : (r.m / 1000).toFixed(r.m < 10000 ? 1 : 0) + ' km') + ' away.';
-  $('g_p').textContent = p;
+  $('g_p').textContent = d[1];
   $('g_how').innerHTML = d[3] || ''; $('g_how').className = d[2] === 3 ? 'how steps' : 'how';
   $('g_key').style.display = d[2] === 2 ? '' : 'none';
   $('g_go').style.display = d[2] && d[2] !== 3 ? '' : 'none';
