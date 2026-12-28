@@ -1442,7 +1442,7 @@ function slipText(){
   }else if(PICK) out.push(up(PICK.n) + (PICK.c ? ' , ' + PICK.c : ''));
   else return '';
   if(h) out.push('HASTE ' + h);
-  if(b) out.push(b + ' MAAL DIKHA RAHE HAI');                       // (owner 27-Dec 14:53: not "BY RAJU" - "RAJU MAAL DIKHA RAHE HAI"; the PC writes the card the same way)
+  if(b) out.push('MAAL DIKHA RAHE HAI - ' + b);                     // (owner 28-Dec 14:07: the words, a dash, then who shows; on the card the PC writes it right above SENT BY)
   return out.join('\n');
 }
 function haste(){ return $hastebox.style.display === 'none' ? '' : up(F.haste.value).toUpperCase(); }
