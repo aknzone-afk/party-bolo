@@ -93,6 +93,7 @@
   #sinfo .k{font-size:11.5px;color:#c0b3e8;letter-spacing:.4px}
   #sinfo .v{font-size:16.5px;line-height:1.4;overflow-wrap:anywhere}
   #sinfo .v.none{font-size:14px}
+  #sinfo .v.kept{opacity:.5}
   #sinfo .closed{grid-column:1/-1;justify-self:start;font-size:14px;padding:3px 8px}
   .shead{display:flex;align-items:flex-start;gap:10px}
   .shead .nm{flex:1}
@@ -360,6 +361,10 @@ const $q = $('q'), $list = $('list'), $meta = $('meta'), $slip = $('slip'), $out
 
 let KEY = null, HEX = '', TOKEN = '', PASS = '', PASS_AT = 0;
 let BASE = '', VER = '', BASE_ROWS = [], BASE_LISTS = {}, ROWS = [], LISTS = {}, CAN = {}, AT = '';
+// The PC's last proven figures of the parties it has read, as they came with the list (party -> [GR %, payment days, 1 = no
+// payment yet, the day of the oldest pending bill | -1 | null]): a tapped party shows them at once (owner 28-Dec 04:22)
+let BASE_FIGS = new Map(), KEPT = new Map();
+const figsOf = (o, on) => { const m = new Map(on || []); for(const [k, v] of Object.entries(o && typeof o === 'object' ? o : {})) Array.isArray(v) ? m.set(k, v) : m.delete(k); return m; };
 let OPEN = false, lastGood = 0, lastReal = 0, misses = 0;         // lastReal: the last time the relay itself said "open" (lastGood is also moved by a look at the page)
 const STALE = 300000;                                            // five minutes without that word: nothing of the list stays on the phone, whatever door stands there
 
@@ -649,7 +654,7 @@ function shut(why, r){
     if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
     return gate(why, r);
   }                                                                // else nothing of the list stays on the phone
-  BASE = VER = AT = ''; BASE_ROWS = []; ROWS = []; LISTS = {}; BASE_LISTS = {};
+  BASE = VER = AT = ''; BASE_ROWS = []; ROWS = []; LISTS = {}; BASE_LISTS = {}; BASE_FIGS = new Map(); KEPT = new Map();
   if(why === 'far' || why === 'hours' || why === 'wifi'){ PASS = ''; store('sessionStorage', 'pb_p', null); }
   store('sessionStorage', 'pb_d', null);
   closeSlip(); closeTr(); closePick(); closeForm();
@@ -744,8 +749,8 @@ async function sync(now){
       try{ const g = await fetch(RELAY + '?b=' + r.b + '&p=' + encodeURIComponent(PASS), {signal: stop.signal, cache: 'no-store'}); if(!g.ok) return; z = await g.arrayBuffer(); }
       finally{ clearTimeout(t); FETCH = null; }
       const d = JSON.parse(new TextDecoder().decode(await gunzip(await unsealRaw(new Uint8Array(z)))));
-      BASE_ROWS = d.rows; BASE_LISTS = d.lists; BASE = r.b; VER = '';
-      ROWS = d.rows.slice(); LISTS = d.lists; fresh = true;          // a copy: what is edited here must not change the base
+      BASE_ROWS = d.rows; BASE_LISTS = d.lists; BASE_FIGS = figsOf(d.figs); BASE = r.b; VER = '';
+      ROWS = d.rows.slice(); LISTS = d.lists; KEPT = BASE_FIGS; fresh = true;          // a copy: what is edited here must not change the base
       warmAt = 0; clearTimeout(warmT); warmT = setTimeout(warm, 400);
     }
     if(r.d){
@@ -753,7 +758,7 @@ async function sync(now){
       const out = new Map(d.rows.map(x => [x.n, x])), gone = new Set(d.gone);
       ROWS = BASE_ROWS.filter(x => !gone.has(x.n) && !out.has(x.n)).concat(d.rows)
                       .sort((a, b) => a.n.toUpperCase() < b.n.toUpperCase() ? -1 : 1);
-      LISTS = d.lists || BASE_LISTS; VER = r.v; fresh = true;
+      LISTS = d.lists || BASE_LISTS; KEPT = d.figs ? figsOf(d.figs, BASE_FIGS) : BASE_FIGS; VER = r.v; fresh = true;
     }
     AT = r.at || '';                                                // only now: the list that belongs to this time is in
     await answers();                                                // after the list: the row an answer brings is newer than any list of this look
@@ -1251,7 +1256,7 @@ function draw(){
   if(!res){
     META = '';
     $list.innerHTML = twoBtns();                                    // (owner 27-Dec: no words here; the two buttons stand right under the search box)
-    metaLine();
+    metaLine(); figAhead(null);
     return wire([]);
   }
   const n = Math.min(res.hits.length, 60), hits = res.hits.slice(0, 60).concat(res.near), byNo = res.mode === 'mobile' ? res.needle : '', byName = byNo ? '' : res.needle;
@@ -1264,6 +1269,7 @@ function draw(){
     plus + (near && !n ? '<div class="hint tight">Is it one of these?</div>' : '') +
     rows.slice(n).join('') + twoBtns();
   wire(hits);
+  figAhead(res.hits.length === 1 ? res.hits[0] : null);
 }
 function trTag(t){ return agentTransport(t) ? '<span class="atr">AGENT\u2019S TRANSPORT</span>' : '<span class="tr">' + esc(t) + '</span>'; }
 function wire(hits){
@@ -1319,6 +1325,7 @@ function slipHead(){
   $('sinfo').innerHTML = whole(PICK) + figRows(PICK.n);
 }
 function openPick(r){
+  clearTimeout(AHEAD);                                              // the tap came first: from here the party's own screen asks
   PICK = r; NEW = null;
   $slip.classList.add('full');                                       // a party of Tally: the whole screen
   $('newfields').style.display = 'none';
@@ -1338,10 +1345,14 @@ const FIG = new Map();                                             // party -> {
 const FIGASK = new Map();                                          // party -> when this phone last asked for its figures, answer or none
 const OWNQ = new Set();                                            // the numbers of the page's own questions that are on their way
 let FIGS = [];                                                     // when this phone asked
+// What the list brought along for this party: shown the moment it is tapped - pale, until this phone's own question is answered
+// and the fresh figures take their place. The days of the oldest pending bill are counted here, from its day.
+const daysFrom = iso => { const d = new Date(Date.now()), a = iso.split('-'); return Math.max(0, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(+a[0], a[1] - 1, +a[2])) / 864e5)); };
+const keptFig = n => { const k = KEPT.get(n); return k && typeof k[0] === 'string' ? {gr: k[0], avg: typeof k[1] === 'number' ? k[1] : null, np: k[2] ? 1 : 0, op: k[3] === -1 ? -1 : /^\d{4}-\d\d-\d\d$/.test(k[3]) ? daysFrom(k[3]) : null, kept: 1} : null; };
 function figRows(n){
-  const f = (FIG.get(n) || {}).f;
+  const f = (FIG.get(n) || {}).f || keptFig(n);
   if(!f) return '';
-  const one = (k, v, none) => '<div class="k">' + k + '</div><div class="v' + (none ? ' none' : '') + '">' + v + '</div>';
+  const one = (k, v, none) => '<div class="k">' + k + '</div><div class="v' + (none ? ' none' : '') + (f.kept ? ' kept' : '') + '">' + v + '</div>';
   // (no payment time, and the PC does not say that no money came: money came and none of it has a day to be counted in - nothing is said)
   // (owner 28-Dec 04:21, with AKN CHAT's reminder before him - "Sabse purana baaki bill: 62 din ka": "a third point: the oldest pending bill ... and
   // under GR and the average on the party's screen too". The PC counts it as AKN CHAT does. It took the place of the days since the first bill
@@ -1354,6 +1365,22 @@ async function figAsk(n){
   if(!CAN.fig || (had && Date.now() - had.at < 120000)) return;
   await new Promise(f => setTimeout(f, 350));                       // he is leafing: a party he has left already is not asked for
   if(SLIP !== slip || !PICK || PICK.n !== n) return;
+  return figFetch(n);
+}
+// Ahead of the tap (owner 28-Dec 04:22: "the figures take 2-3 seconds ... ultra fast"): when his search has left ONE party and
+// he has not typed for half a second, that party is asked for already - by the time he taps it the answer is here or on its
+// way. Only a party this phone holds no figures of, kept or its own; and under the same rations as every question of the page.
+// One arming for one search text: a list that is drawn again for the same words (a fresh list, a sheet that closed) arms nothing,
+// and a tap ends it - from then on the party's own screen asks, by its own rule (he may be leafing).
+let AHEAD = null, AHEAD_Q = null;
+function figAhead(r){
+  const typed = $q.value;
+  if(typed === AHEAD_Q) return;
+  clearTimeout(AHEAD); AHEAD_Q = typed;
+  if(!r || !CAN.fig || FIG.has(r.n) || KEPT.has(r.n)) return;
+  AHEAD = setTimeout(() => { if(OPEN && $q.value === typed && !sheet()) figFetch(r.n); }, 500);
+}
+async function figFetch(n){                                         // the one question for a party's figures (who may ask it, and when, is the caller's)
   if(Date.now() - (FIGASK.get(n) || 0) < 20000) return;             // asked a moment ago - its answer is on its way, or there were no figures: not again yet
   if(Date.now() < FIGHOLD) return;                                  // the relay was full a moment ago: his presses first
   FIGS = FIGS.filter(t => Date.now() - t < 60000);
