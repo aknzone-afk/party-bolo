@@ -113,6 +113,8 @@
   .two .fld{flex:1;min-width:0}
   /* MOBILE: a box for each number, one below the other; the + beside the first adds a box (owner 27-Dec 15:51) */
   #e_mobs .mrow{display:flex;gap:6px}
+  .bmobs{display:flex;gap:8px}
+  .bmobs input{flex:1 1 0;min-width:0}
   #e_mobs .mrow+.mrow{margin-top:6px;margin-right:52px}
   #e_mobs input{flex:1;min-width:0}
   #e_mobadd{flex:none;width:46px;padding:0;border-radius:10px;border:1.5px solid #7dffb0;background:#2b1055;color:#7dffb0;
@@ -291,10 +293,10 @@
   <div class="fld"><label>BROKER NAME</label>
     <input id="b_name" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="60"></div>
   <div class="hintline" id="b_info"></div>
-  <div class="fld"><label>ADD 1</label>
+  <div class="fld"><label>ADDRESS</label>
     <input id="b_add1" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="100"></div>
-  <div class="fld"><label>ADD 2</label>
-    <input id="b_add2" autocorrect="off" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="100"></div>
+  <div class="fld"><label>MOBILE NUMBER</label>
+    <div class="bmobs"><input id="b_mob1" inputmode="numeric" autocomplete="off" maxlength="14"><input id="b_mob2" inputmode="numeric" autocomplete="off" maxlength="14"></div></div>
   <div class="say" id="bsay"></div>
   <div class="btns"><button class="big blue" id="b_go" disabled>CREATE BROKER</button></div>
 </div>
@@ -1669,14 +1671,14 @@ let trSoon = false;                                                // opened on 
 let trForm = 0, FORMS = 0;                                         // trForm: the form asked for this sheet (the number of that form's opening) - what is made goes back to it
 // NEW BROKER (owner 28-Dec-2026: "as we make a new transport, we make a new group too - the one I also call broker"): a broker
 // is a group in Tally under SUNDRY DEBTORS. The sheet asks what Tally's own screen asks: the name, Add 1, Add 2.
-const $bro = $('bro'), B = {name: $('b_name'), add1: $('b_add1'), add2: $('b_add2'), go: $('b_go'), info: $('b_info'), say: $('bsay')};
+const $bro = $('bro'), B = {name: $('b_name'), add1: $('b_add1'), mob1: $('b_mob1'), mob2: $('b_mob2'), go: $('b_go'), info: $('b_info'), say: $('bsay')};
 let broBusy = false, broSoon = false, BROS = 0;                    // BROS counts the openings, like TRS
-function broReset(){ B.name.disabled = B.add1.disabled = B.add2.disabled = false; B.go.classList.remove('wait'); B.info.textContent = ''; B.go.disabled = true; B.go.textContent = 'CREATE BROKER'; say(B.say, '', ''); }
+function broReset(){ B.name.disabled = B.add1.disabled = B.mob1.disabled = B.mob2.disabled = false; B.go.classList.remove('wait'); B.info.textContent = ''; B.go.disabled = true; B.go.textContent = 'CREATE BROKER'; say(B.say, '', ''); }
 function openBro(){
   const soon = early();                                             // on the cover: what the PC allows is not known yet (said when it is)
   closeSlip(); closeTr();
   if(!soon && !CAN.broker) return toast('NEW BROKER is stopped until one ledger is checked in Tally.', 1);
-  closeBro(); B.name.value = B.add1.value = B.add2.value = ''; broReset(); $bro.classList.add('on');      // the last one may still be on its way: this one is free
+  closeBro(); B.name.value = B.add1.value = B.mob1.value = B.mob2.value = ''; broReset(); $bro.classList.add('on');      // the last one may still be on its way: this one is free
   if(soon){ broSoon = true; document.body.classList.add('lift'); }
   B.name.focus();
 }
@@ -1688,16 +1690,20 @@ function broLike(){                                                 // the broke
   B.info.textContent = t.length ? 'In Tally already: ' + t.slice(0, 4).join(' \u00b7 ') + (t.length > 4 ? ' \u2026 and ' + (t.length - 4) + ' more' : '') : '';
 }
 B.name.addEventListener('input', () => { B.go.disabled = broBusy || up(B.name.value).length < 3; broLike(); });
+// MOBILE NUMBER, two boxes (his word 28-Dec): the digits only, without +91 or a 0 in front; Tally's Add 2 gets "a, b" as staff write two.
+function broMob(el){ const d = el.value.replace(/\D/g, ''); return d.length === 12 && d.slice(0, 2) === '91' ? d.slice(2) : d.length === 11 && d[0] === '0' ? d.slice(1) : d; }
 B.go.onclick = async function goBro(){
-  const name = up(B.name.value).toUpperCase(), add1 = up(B.add1.value).toUpperCase(), add2 = up(B.add2.value).toUpperCase();
+  const name = up(B.name.value).toUpperCase(), add1 = up(B.add1.value).toUpperCase(), mobs = [B.mob1, B.mob2].map(broMob);
+  const add2 = mobs.filter((m, i) => m && mobs.indexOf(m) === i).join(', ');
   if(broBusy || name.length < 3) return;
+  if(mobs.some(m => m && !/^[6-9]\d{9}$/.test(m))) return void say(B.say, 'no', 'A mobile number has 10 digits.');
   const turn = BROS;
   if(mustJoin()) return void sync(true);
-  broBusy = true; B.go.disabled = true; B.go.classList.add('wait'); B.go.textContent = 'CREATING\u2026'; B.name.disabled = B.add1.disabled = B.add2.disabled = true;
+  broBusy = true; B.go.disabled = true; B.go.classList.add('wait'); B.go.textContent = 'CREATING\u2026'; B.name.disabled = B.add1.disabled = B.mob1.disabled = B.mob2.disabled = true;
   say(B.say, '', '');
   const a = await press('broker', {name, add1, add2}, 100000);
   const here = turn === BROS;
-  if(here){ broBusy = false; B.name.disabled = B.add1.disabled = B.add2.disabled = false; B.go.classList.remove('wait'); }
+  if(here){ broBusy = false; B.name.disabled = B.add1.disabled = B.mob1.disabled = B.mob2.disabled = false; B.go.classList.remove('wait'); }
   if(a.state === 'ok'){
     if(here) closeBro();
     return toast(a.already ? a.say : 'CREATED \u2713  ' + a.name);
