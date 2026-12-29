@@ -216,6 +216,10 @@
   #gate .big{flex:none;width:100%;max-width:340px;margin-top:4px}
   #gate input{width:100%;max-width:340px;padding:14px;font-size:16px;border:0;border-radius:11px;margin-bottom:10px}
   #gate .how.steps{font-size:16.5px;color:#fff;line-height:1.9;margin-bottom:16px}
+  #gate .how.steps small{display:block;margin-top:8px;font-size:13.5px;line-height:1.55;color:#c0b3e8}
+  #gate .how svg{display:inline-block;width:1.3em;height:1.3em;vertical-align:-.28em}
+  #gate .how.bump{animation:bump .6s}
+  @keyframes bump{0%,100%{transform:none}25%{transform:scale(1.06)}50%{transform:none}75%{transform:scale(1.06)}}
   #g_tg{display:none;box-sizing:border-box;width:100%;max-width:340px;margin-top:4px;padding:15px;border:0;border-radius:12px;
         background:#ffd84d;color:#1d0b3d;font-size:17px;font-weight:700;cursor:pointer;text-align:center;text-decoration:none}
   /* good news: one slim line over the title, never over the search box - he is typing the next party already; a tap goes through it */
@@ -488,13 +492,14 @@ function inflate(src, size){
 
 // ---------------------------------------------------------------- where is this phone?
 const OLD_MS = 40000;                                             // a place made longer ago than this says where the phone WAS, not where it is
+const QUICK_MS = 700;                                             // a "no" that comes faster than this was not his: nobody answers a question so fast - the phone refused without asking
 let ANEW = false;                                                  // the next look asks the phone itself, not the browser's memory (his own tap, a look that has to be sure)
 function where(){                                                 // one look, two answers: first = the first place sure to 300 m (enough for the
   let okF, noF, okB, noB;                                          // relay), best = sure to 100 m, or the best of 7.5 s
   const first = new Promise((g, b) => { okF = g; noF = b; }), fin = new Promise((g, b) => { okB = g; noB = b; });
   first.catch(() => {}); fin.catch(() => {});
   const fail = e => { noF(e); noB(e); };
-  if(!navigator.geolocation){ fail({code: 1}); return {first, best: fin, stop(){}}; }
+  if(!navigator.geolocation){ fail({code: 1, quick: true}); return {first, best: fin, stop(){}}; }
   let best = null, id = null, over = false, old = null, live = false, stale = 0;
   const anew = ANEW, t0 = Date.now(); ANEW = false;
   const end = () => { if(over) return; over = true; navigator.geolocation.clearWatch(id); clearTimeout(t);
@@ -529,7 +534,7 @@ function where(){                                                 // one look, t
     if(!best || c.accuracy <= best[2]) best = [c.latitude, c.longitude, c.accuracy];
     if(best[2] <= 300) okF(best);
     if(best[2] <= 100) end();                                      // good enough, else wait for a better one
-  }, e => { if(e.code === 1){ best = null; if(!over){ over = true; navigator.geolocation.clearWatch(id); clearTimeout(t); fail(e); } }
+  }, e => { if(e.code === 1){ best = null; if(!over){ over = true; navigator.geolocation.clearWatch(id); clearTimeout(t); fail({code: 1, quick: Date.now() - t0 < QUICK_MS}); } }
             else if(best || e.code === 3) end(); else now(); }, {enableHighAccuracy: true, maximumAge: anew ? 0 : 30000, timeout: 8500});
   if(over) navigator.geolocation.clearWatch(id);
   return {first, best: fin, stop: end};
@@ -545,14 +550,26 @@ async function ask(body, ms){
   finally{ clearTimeout(t); }
 }
 // one question to the relay; when it wants to know where the phone is, the phone looks and asks again
-async function allowed(){ try{ return (await navigator.permissions.query({name: 'geolocation'})).state === 'granted'; }catch(e){ return false; } }
+// what the phone says about Location for this page: 'granted', 'prompt' (it would ask him), 'denied' (it will not even ask); '' = it does not tell
+async function permit(){ try{ return (await navigator.permissions.query({name: 'geolocation'})).state || ''; }catch(e){ return ''; } }
+async function allowed(){ return (await permit()) === 'granted'; }
 let looking = null, EARLY = 0, PLACED = false, SAID_NO = false, DOUBT = 0;   // PLACED: this page has seen the phone's place once; looking again asks him nothing.  SAID_NO: he was asked and said no: never asked again by itself
 // DOUBT: the last quiet look said "far"; the next one decides.
+// BLOCKED (owner 29-Dec-2026 ~19:30: "I tap ALLOW LOCATION and nothing happens ... whenever I tap it the prompt must come"): the phone
+// said no WITHOUT asking him - within QUICK_MS, and it does not say that it would ask. No tap on any page brings its question back
+// then: on Android the switch at the sign left of the address does, on an iPhone a page loaded anew or the iPhone's Settings.
+// TAP_AT: his last tap on the door's button - the door that comes back from it answers that tap. BUMPS: how often the steps moved.
+let BLOCKED = false, TAP_AT = 0, BUMPS = 0;
+const UA = navigator.userAgent || '';
+const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);      // (an iPad calls itself a Mac)
+const DROID = /Android/.test(UA);
+const INAPP = /; wv\)|Telegram|Instagram|FBAN|FBAV|FB_IAB/.test(UA) || (IOS && !/Safari\//.test(UA) && !navigator.standalone);     // a page inside another app's own browser: it cannot ask at all (the link's own icon on an iPhone's Home Screen is none)
 // TRY: somebody opened the link (tapped it, or its icon) or pressed TRY AGAIN, and no place has answered that yet. Only such a look
 // is a try: far from the shop, the owner hears who it was. A look the page makes by itself is none: the quiet one, the door that
 // tries again, the page that comes to the front when the phone is unlocked, a tab the browser loaded again by itself.
 let TRY = (() => { try{ const e = performance.getEntriesByType('navigation')[0];
                         return (e ? e.type : ['navigate', 'reload', 'back_forward'][performance.navigation.type]) === 'navigate'; }catch(e){ return true; } })();
+if(Math.abs(Date.now() - (+stored('sessionStorage', 'pb_ra') || 0)) < 10000) TRY = ANEW = true;      // the page loaded itself anew on his tap at ALLOW LOCATION: that is his try, and the phone is asked anew
 function lookAround(){
   if(!looking){ const w = looking = where(); w.best.then(() => {}, () => {}).then(() => { if(looking === w) looking = null; }); }
   return looking;
@@ -562,7 +579,7 @@ async function whoAmI(){ try{ const me = tgGet() || meGet(); return me ? await s
 // the place, shown to the relay: the first one that is sure enough at once; a better one only when that was not enough
 async function placed(body, ms){
   const w = lookAround(), loc = await w.first, who = await whoAmI();
-  PLACED = true;
+  PLACED = true; BLOCKED = false;
   // his name goes only with a place that is sure (to 100 m): a rough first place that looks far must never report a man who stands in the shop
   // (auto: this look is the page's own, nobody opened the link or pressed a button; far away it is "he left", not "somebody tried it")
   const show = l => ask(Object.assign({loc: l}, TRY ? {} : {auto: 1}, l[2] <= 100 ? {who} : {}, body), ms);
@@ -590,7 +607,7 @@ async function knock(body, ms, quiet){
   if(r && r.why === 'loc'){
     if(quiet) return {on: 0, why: 'denied'};                         // Location is blocked and he was asked once: the relay was asked (the shop Wi-Fi opens it), the phone is not
     if(!OPEN && !(DOOR[WHY] && DOOR[WHY][2])) gate('look');          // a door with a button stays until the place is known
-    try{ r = await placed(body, ms); }catch(e){ if(e.code === 1) SAID_NO = true; lost(e); return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
+    try{ r = await placed(body, ms); }catch(e){ BLOCKED = e.code === 1 && !!e.quick && (IOS || (await permit()) !== 'prompt'); if(e.code === 1) SAID_NO = true; lost(e); return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
   }
   if(r && r.p){ PASS = r.p; PASS_AT = Date.now(); store('sessionStorage', 'pb_p', PASS); }
   return r;
@@ -627,6 +644,27 @@ const DOOR = {
   join: ['ONE TIME ON THIS PHONE', '', 3,
          '1. Tap <b>OPEN TELEGRAM</b><br>2. There tap <b>START</b>, then <b>SHARE MY NUMBER</b><br>3. Come back here. It opens by itself.'],
 };
+// The door ALLOW LOCATION tells THIS phone's own way, not every phone's. Where the phone refuses without asking (BLOCKED) the button
+// cannot bring its question back - no page can: there its steps stand big, and the door opens by itself once Location is allowed.
+function howAllow(){
+  const app = IOS ? 'Safari' : 'Chrome', out = 'Opened it inside Telegram or WhatsApp? Open it in ' + app + '.';
+  if(INAPP && (IOS || DROID)) return '1. Tap the three dots (or the compass)<br>2. <b>Open in ' + app + '</b>';
+  if(IOS){
+    const row = /CriOS/.test(UA) ? 'Chrome' : /FxiOS/.test(UA) ? 'Firefox' : /EdgiOS/.test(UA) ? 'Edge' : 'Safari Websites';
+    return BLOCKED ? '1. iPhone <b>Settings</b> \u2192 <b>Privacy &amp; Security</b> \u2192 <b>Location Services</b> \u2192 <b>' + row + '</b><br>' +
+                     '2. <b>While Using the App</b>, <b>Precise Location</b> on<br>3. Come back here' +
+                     '<small>' + (row === 'Safari Websites' ? 'Still closed? Settings \u2192 Apps \u2192 Safari \u2192 Location \u2192 Ask.<br>' : '') + out + '</small>'
+                   : '<b>iPhone:</b> Settings \u2192 Privacy &amp; Security \u2192 Location Services \u2192 ' + row + ' \u2192 While Using, Precise Location on.<br>' + out;
+  }
+  if(DROID)
+    return BLOCKED ? '1. Tap the sign ' + TUNE_SIGN + ' left of the address<br>2. <b>Permissions</b> \u2192 <b>Location</b> \u2192 <b>Allow</b>' +
+                     '<small>No such sign? Phone Settings \u2192 Apps \u2192 Chrome \u2192 Permissions \u2192 Location \u2192 Allow.<br>' + out + '</small>'
+                   : '<b>Android:</b> tap the sign left of the address \u2192 Permissions \u2192 Location \u2192 Allow.<br>' + out;
+  return DOOR.denied[3];                                            // a phone that does not say what it is: both ways, as before
+}
+// (the sign as Chrome on Android draws it: two sliders)
+const TUNE_SIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M3 8h9M18 8h3M3 16h3M12 16h9"/><circle cx="15" cy="8" r="2.7"/><circle cx="9" cy="16" r="2.7"/></svg>';
+function bump(){ const e = $('g_how'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); BUMPS++; }      // the steps move: a tap that changes nothing is not left without a sign
 let WHY = '';
 // The look without a door (owner 27-Dec 14:39: "first PARTY BOLO comes ... I do not want all this, the page must open directly").
 // While the place is checked the page's own head stays on the screen - title, the arrow turning, the search box - and the cover
@@ -656,7 +694,8 @@ function gate(why, r){
   else if(why !== 'look' && location.hash) history.replaceState(history.state, '', location.pathname);
   $('g_h').textContent = d[0];
   $('g_p').textContent = d[1];
-  $('g_how').innerHTML = d[3] || ''; $('g_how').className = d[2] === 3 ? 'how steps' : 'how';
+  const big = why === 'denied' && (IOS || DROID) && (BLOCKED || INAPP);      // (the phone refuses without asking: its own steps are all there is, so they stand big)
+  $('g_how').innerHTML = why === 'denied' ? howAllow() : d[3] || ''; $('g_how').className = d[2] === 3 || big ? 'how steps' : 'how';
   $('g_key').style.display = d[2] === 2 ? '' : 'none';
   $('g_go').style.display = d[2] && d[2] !== 3 ? '' : 'none';
   $('g_tg').style.display = d[2] === 3 ? 'block' : 'none';
@@ -664,6 +703,13 @@ function gate(why, r){
   $('g_go').textContent = d[2] === 2 ? 'OPEN' : why === 'denied' ? 'ALLOW LOCATION' : 'TRY AGAIN';
   if(why === 'look' && !$gate.classList.contains('on')) return veil();      // no door stands there: none comes for a look
   unveil(); $gate.classList.add('on');                                    // (a door that stands there, with its button or its news, keeps the screen while it looks)
+  if(why === 'denied' && Math.abs(Date.now() - TAP_AT) < 15000){         // his own tap on ALLOW LOCATION, and the phone said no again ...
+    TAP_AT = 0;
+    // ... without asking him. An iPhone's Safari asks once for each time a page is loaded: the page loads itself anew, and Safari asks
+    // again (at most every 20 s: where the iPhone's Settings say no, a page loaded anew changes nothing - there the steps stand).
+    if(BLOCKED && IOS && Math.abs(Date.now() - (+stored('sessionStorage', 'pb_ra') || 0)) > 20000){ store('sessionStorage', 'pb_ra', String(Date.now())); return location.reload(); }
+    if(BLOCKED) bump();
+  }
 }
 function shut(why, r){
   OPEN = false; misses = 0; DOUBT = 0;
@@ -692,6 +738,7 @@ $('g_go').onclick = async () => {
     return start();
   }
   ANEW = TRY = true;                                              // his own tap: a try, and the phone is asked anew (a wrong place the browser kept must not answer again)
+  TAP_AT = Date.now();
   gate('look');
   sync(true);
 };
@@ -829,7 +876,7 @@ document.addEventListener('visibilitychange', () => {
   ACTIVE = Date.now();                                              // taken out of the pocket: he is about to use it
   if(OPEN && Date.now() - lastReal > STALE) gate('look');           // long in the pocket (or long without the relay): first the relay, then the list again
   lastGood = Math.max(lastGood, Date.now() - 45000);                // the time asleep is no missing internet
-  if(WHY !== 'key' && WHY !== 'wrong') sync();
+  if(WHY !== 'key' && WHY !== 'wrong') sync(WHY === 'denied' && BLOCKED);      // (a phone that refuses without asking is asked again when he comes back to the page: a switch he moved in its Settings opens the link, and it costs him no question)
   if(WHY === 'join') JOIN_SEEN = Date.now();
   if(WHY === 'join') joinLook(true);                                // back from Telegram: has the shop PC heard of the join?
 });
@@ -1981,6 +2028,9 @@ async function start(){
   sync(true);
 }
 addEventListener('hashchange', () => { if(/k=[0-9a-fA-F]{64}/.test(location.hash)) location.reload(); });
+// The phone's own switch for Location is moved while ALLOW LOCATION stands (Android: at the sign left of the address): the page hears
+// it and looks at once - "allowed" opens the link, "ask again" brings the phone's own question. Nobody has to tap. (An iPhone does not tell.)
+try{ navigator.permissions.query({name: 'geolocation'}).then(s => { s.onchange = () => { if(WHY === 'denied' && s.state !== 'denied'){ ANEW = true; sync(true); } }; }, () => {}); }catch(e){}
 start();
 </script>
 </body>
