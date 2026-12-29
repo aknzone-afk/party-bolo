@@ -558,6 +558,9 @@ let looking = null, EARLY = 0, PLACED = false, SAID_NO = false, DOUBT = 0;   // 
 // BLOCKED (owner 29-Dec-2026 ~19:30: "I tap ALLOW LOCATION and nothing happens ... whenever I tap it the prompt must come"): the phone
 // said no WITHOUT asking him - within QUICK_MS, and it does not say that it would ask. No tap on any page brings its question back
 // then: on Android the switch at the sign left of the address does, on an iPhone a page loaded anew or the iPhone's Settings.
+// At HIS OWN TAP a no within QUICK_MS is one without a question whatever the phone says of itself - he saw no prompt, and the door
+// must not stand there as if nothing had been tapped. A phone found blocked stays so while it keeps refusing in a blink; an
+// answered no ends it, a place ends it.
 // TAP_AT: his last tap on the door's button - the door that comes back from it answers that tap. BUMPS: how often the steps moved.
 let BLOCKED = false, TAP_AT = 0, BUMPS = 0;
 const UA = navigator.userAgent || '';
@@ -607,7 +610,7 @@ async function knock(body, ms, quiet){
   if(r && r.why === 'loc'){
     if(quiet) return {on: 0, why: 'denied'};                         // Location is blocked and he was asked once: the relay was asked (the shop Wi-Fi opens it), the phone is not
     if(!OPEN && !(DOOR[WHY] && DOOR[WHY][2])) gate('look');          // a door with a button stays until the place is known
-    try{ r = await placed(body, ms); }catch(e){ BLOCKED = e.code === 1 && !!e.quick && (IOS || (await permit()) !== 'prompt'); if(e.code === 1) SAID_NO = true; lost(e); return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
+    try{ r = await placed(body, ms); }catch(e){ BLOCKED = e.code === 1 && !!e.quick && (IOS || BLOCKED || Math.abs(Date.now() - TAP_AT) < 15000 || (await permit()) !== 'prompt'); if(e.code === 1) SAID_NO = true; lost(e); return {on: 0, why: e.code === 1 ? 'denied' : 'nofix'}; }
   }
   if(r && r.p){ PASS = r.p; PASS_AT = Date.now(); store('sessionStorage', 'pb_p', PASS); }
   return r;
