@@ -764,8 +764,9 @@ const WAITING = new Map();                                        // press -> wh
 let FETCH = null;                                                 // the download of a new list, while it runs
 let syncing = false, timer2 = null, MISSED = 0;
 let ACTIVE = 0, PRESSED = 0, SOON = 0, SYNCED = 0, HOT_SENT = 0;   // when: he last touched the page, the last press left, the last answer came, the last look left (and the last one that said "a press is near")
-const pressNear = () => $slip.classList.contains('on') || $tr.classList.contains('on') || $bro.classList.contains('on');
-const isHot = () => OPEN && pressNear() && Math.abs(Date.now() - ACTIVE) < 45000;       // a slip is open and he is at it: the PC listens fastest
+// (the form's sheet is asked for by its name here: this line stands above the sheet's own)
+const pressNear = () => $slip.classList.contains('on') || $tr.classList.contains('on') || $bro.classList.contains('on') || $('form').classList.contains('on');
+const isHot = () => OPEN && pressNear() && Math.abs(Date.now() - ACTIVE) < 45000;       // a slip - or the form - is open and he is at it: the PC listens fastest
 const isResting = () => OPEN && !WAITING.size && Math.abs(Date.now() - ACTIVE) > 120000;      // the page lies open, nobody touches it: neither the PC nor Tally hurry for it
 async function sync(now){
   if(!KEY || (document.hidden && !now)) return;
@@ -871,7 +872,7 @@ async function sync(now){
 }
 // How often the page looks. Every look costs a little money and wakes the PC, so: fast only while it is of use.
 //   a press waits for its answer: 0.45 s for six seconds, then 1.1 s      an answer just came: 1.1 s (the list change that belongs to it)
-//   a slip is open and he is at it: 3 s (and the PC listens every 0.6 s)   he uses the page: 4 s      it lies open untouched for 2 minutes: 10 s
+//   a slip or the form is open and he is at it: 3 s (and the PC listens every 0.6 s)   he uses the page: 4 s      it lies open untouched for 2 minutes: 10 s
 function plan(){
   clearTimeout(timer2);
   timer2 = setTimeout(sync, WAITING.size ? (Math.abs(Date.now() - PRESSED) < 6000 ? 450 : 1100)
@@ -1867,11 +1868,28 @@ function pinPlace(pin){
   for(const [c, k] of n) if(!best || k > n.get(best)) best = c;
   return best;
 }
+// The form says when a finger is on it and when it has been sent (owner 31-Dec-2026 14:29, a picture of the form standing at
+// "Details received" for minutes: "why is it stuck here? make it as fast as you can - made here, it must be made in the
+// computer at once"). A finger inside the frame is not seen by this page: without the form's word the page would REST in the
+// middle of a form. With it the page counts the finger as one on itself, an open form is "near" like an open slip (the PC
+// listens every 0.6 s), and the PC is told: "open" - at hello, then at most every two minutes; the New Party bot then listens
+// every second - and "sent": that bot fetches the form the same second, not on its two-minute round.
+// It is a question of the page's own (press(..., true)): nothing is done by it, nothing is said on the screen, no press of his
+// waits for it. A PC of before (it does not say "wake") is sent neither word.
+let wakeAt = 0;                                                     // when the PC was last told "open"
+function formTouch(what){
+  touched();
+  if(!CAN.wake || (what === 'open' && Math.abs(Date.now() - wakeAt) < 120000)) return;
+  if(what === 'open') wakeAt = Date.now();
+  press('form', {what}, 8000, true);
+}
 addEventListener('message', e => {
   const at = formAt();
   if(!at || e.origin !== at || e.source !== $('fframe').contentWindow || !e.data || e.data.pb !== 1) return;
   if(!$form.classList.contains('on')) return;                       // (no form stands there: nobody is answered)
-  if(e.data.hello){ formCan = canForm(); return toForm({can: formCan}); }
+  if(e.data.hello){ formCan = canForm(); formTouch('open'); return toForm({can: formCan}); }
+  if(e.data.touch) return formTouch('open');                        // a finger is on the form (it says so at most every 4 s)
+  if(e.data.sent) return formTouch('sent');                         // the form has gone to its cloud
   if(e.data.ask === 'pin'){ const pin = String(e.data.pin || '').replace(/\D/g, '').slice(0, 6); return toForm({pin, place: pinPlace(pin)}); }
   // The form's CREATE NEW BROKER (owner 28-Dec-2026 ~18:23: "in the broker section ... add broker, it opens directly on a tap"):
   // words of its own beside the transport's, so each button of the form lives by itself.
